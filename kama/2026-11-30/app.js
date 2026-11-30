@@ -1,15 +1,16 @@
 'use strict';
 const events=['注册','活跃','充值成功','首充成功','绑定手机','充值下单','打开邮件','下注100','二充成功','三充成功','提现成功','做任务成功','下注成功','usdt代付任务','新手任务奖励'];
 const rules=[
- ['R-001','现有保留','页面与原有配置','保留新手任务单列表单、自有产品推广任务三段卡片及原条件组。推广激励三方产品、权限、周期、奖励、条件1及其他原有配置不变。'],
+ ['R-001','现有保留','页面与原有配置','保留新手任务单列表单、自有产品推广任务三段卡片及原条件区。用户端累积人数任务在标题下显示当前人数/目标人数，金额任务不显示人数进度。三方产品与其他原有配置不变.'],
  ['R-002','修改','门槛选择位置','新手任务达标条件为累积金额／累积人数；自有产品仅在原条件2门槛内增加提现人数，与原金额二选一，不替换整个完成条件区。'],
  ['R-003','修改','事件配置','新手人数分支至少选择一个事件，同一下级须完成全部事件；自有产品条件2人数分支固定提现成功，不提供事件多选。'],
  ['R-004','新增','目标人数','人数分支必填大于等于1的整数，单位人；空、0、负数、小数、非数字禁止保存。'],
- ['R-005','新增','人数统计与条件组合','只统计直属下级并按人去重。新手须同一人完成全部事件；提现人数只计成功提现，失败、处理中、间接下级不计。条件2满足后仍须与条件1按原关系同时判断。'],
+ ['R-005','新增','人数统计与条件组合','只统计直属下级并按人去重。新手须同一人完成全部事件；用户端在标题下显示当前达标人数/目标人数（如0/3），保留右侧按钮。提现人数只计成功提现，失败、处理中、间接下级不计。'],
  ['R-006','修改','保存与回显','保存所选门槛、事件（新手任务）和人数，重新编辑正确回显；取消不保存，旧金额配置不自动转换。原型不提交后台。']
 ];
 const configs={novice:{name:'新手任务',path:'分销活动 / 新手任务',condition:'达标条件',legacy:'累积金额'},promo:{name:'推广激励任务 · 自有产品',path:'推广激励 / 推广激励任务 / 自有产品',condition:'条件2门槛',legacy:'原金额门槛'}};
 let page='novice',list=false,mode='编辑',selectedRule='';
+const progressRange=document.querySelector('#progress-range');if(progressRange)progressRange.oninput=()=>{document.querySelector('#user-current').textContent=progressRange.value;document.querySelector('#progress-caption').textContent=progressRange.value+'/3';};
 const defaults=()=>({type:'legacy',target:'2',events:['注册','充值成功']});
 let drafts={novice:defaults(),promo:{type:'team',target:'2',events:[]}},saved={novice:null,promo:null};
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
