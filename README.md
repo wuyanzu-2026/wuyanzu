@@ -1,6 +1,6 @@
 # wuyanzu
 
-项目导航：https://1618999.xyz/wuyanzu/index.html
+项目导航：https://yanzu.top
 
 ## 添加项目和日期版本
 
