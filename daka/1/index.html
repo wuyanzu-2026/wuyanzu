@@ -451,17 +451,62 @@
       margin-bottom: 6px;
     }
 
-    .random-color-link {
-      font-size: 11px;
-      color: #82b4ff;
-      cursor: pointer;
-      background: none;
-      border: none;
-      padding: 0;
+    .color-swatches {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
     }
 
-    .random-color-link:hover {
-      text-decoration: underline;
+    .color-swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      padding: 0;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+      flex-shrink: 0;
+    }
+
+    .color-swatch:hover {
+      transform: scale(1.12);
+    }
+
+    .color-swatch.active {
+      border-color: #ffffff;
+      transform: scale(1.12);
+    }
+
+    /* 自定义自由取色器圆钮 */
+    .custom-color-wrap {
+      position: relative;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: conic-gradient(#ff453a, #ff9f0a, #ffd60a, #32d74b, #64d2ff, #0a84ff, #bf5af2, #ff375f, #ff453a);
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      cursor: pointer;
+      overflow: hidden;
+      flex-shrink: 0;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .custom-color-wrap:hover,
+    .custom-color-wrap.active {
+      transform: scale(1.12);
+      border-color: #ffffff;
+    }
+
+    .custom-color-input {
+      position: absolute;
+      inset: -6px;
+      width: 36px;
+      height: 36px;
+      opacity: 0;
+      cursor: pointer;
+      border: none;
+      padding: 0;
     }
 
     .settings-input {
@@ -605,10 +650,10 @@
   </style>
 </head>
 <body>
-  <!-- 双缓冲层：支持 4 张官方 4K macOS 实景壁纸平滑淡入淡出切换 + 原版航拍缓慢推进环绕动态 -->
+  <!-- 双缓冲层：每次打开/刷新随机选取一张官方 4K macOS 实景壁纸 + 原版航拍缓慢推进环绕动态 -->
   <div id="wallpaper-stage" class="wallpaper-stage">
-    <img id="wp-layer-a" class="wallpaper-layer" src="./sequoia-sunrise.jpg" alt="macOS Wallpaper" style="opacity: 1;" />
-    <img id="wp-layer-b" class="wallpaper-layer" src="./sequoia-sunrise.jpg" alt="macOS Wallpaper" style="opacity: 0;" />
+    <img id="wp-layer-a" class="wallpaper-layer" alt="" style="opacity: 1;" />
+    <img id="wp-layer-b" class="wallpaper-layer" alt="" style="opacity: 0;" />
   </div>
   <div class="wallpaper-tint"></div>
 
@@ -723,9 +768,9 @@
       </svg>
     </section>
 
-    <!-- 底部用户登录区域：无描边无阴影随机纯色头像 + 用户名 + "使用触控 ID 或输入密码" -->
+    <!-- 底部用户登录区域：无描边无阴影手动选色头像 + 用户名 + "使用触控 ID 或输入密码" -->
     <section id="login-section" class="login-section" aria-label="用户登录">
-      <button id="avatar-btn" class="avatar-btn" type="button" title="点击修改用户名或换头像色">
+      <button id="avatar-btn" class="avatar-btn" type="button" title="点击选择头像颜色或修改用户名">
         <span id="avatar-initial" class="avatar-initial">A</span>
       </button>
 
@@ -758,9 +803,25 @@
     <div class="field-group">
       <div class="field-label">
         <label for="username-input">用户名（首字母自动大写）</label>
-        <button id="random-color-btn" type="button" class="random-color-link">换个随机色</button>
       </div>
       <input id="username-input" class="settings-input" type="text" maxlength="28" value="Administrator" placeholder="输入用户名" />
+    </div>
+    <div class="field-group">
+      <div class="field-label">
+        <span>头像颜色（点击手动选择）</span>
+      </div>
+      <div class="color-swatches" id="avatar-color-swatches">
+        <button type="button" class="color-swatch active" data-color="#4e8df5" style="background: #4e8df5;" title="苹果蓝"></button>
+        <button type="button" class="color-swatch" data-color="#14b8a6" style="background: #14b8a6;" title="松石青"></button>
+        <button type="button" class="color-swatch" data-color="#22c55e" style="background: #22c55e;" title="翡翠绿"></button>
+        <button type="button" class="color-swatch" data-color="#f59e0b" style="background: #f59e0b;" title="琥珀金"></button>
+        <button type="button" class="color-swatch" data-color="#ef4444" style="background: #ef4444;" title="珊瑚红"></button>
+        <button type="button" class="color-swatch" data-color="#ec4899" style="background: #ec4899;" title="樱花粉"></button>
+        <button type="button" class="color-swatch" data-color="#8b5cf6" style="background: #8b5cf6;" title="罗兰紫"></button>
+        <label class="custom-color-wrap" id="custom-color-wrap" title="自由调色盘">
+          <input id="custom-color-picker" class="custom-color-input" type="color" value="#4e8df5" aria-label="自定义头像颜色" />
+        </label>
+      </div>
     </div>
     <div class="field-group">
       <div class="field-label"><span>macOS 官方 4K 实景壁纸</span></div>
@@ -780,12 +841,12 @@
       </div>
     </div>
     <button id="popover-fs-btn" type="button" class="fullscreen-action-btn">进入全屏模式</button>
-    <div class="settings-note">直接按键盘或点击“使用触控 ID 或输入密码”唤出密码框（输入 1234 解锁，按 Esc 收起）。双击背景可切换全屏。</div>
+    <div class="settings-note">点击头像或右上角设置图标可修改用户名与头像颜色。直接敲击键盘唤出密码框（密码 1234 解锁，Esc 收起）。</div>
   </aside>
 
   <!-- 解锁演示层 -->
   <section id="desktop-layer" class="desktop-layer">
-    <div class="desktop-card">
+    <div id="desktop-card" class="desktop-card">
       <div id="desktop-avatar" class="avatar-btn" style="cursor: default; margin-bottom: 4px;">
         <span id="desktop-initial" class="avatar-initial">A</span>
       </div>
@@ -819,8 +880,11 @@
       updateClock();
       setInterval(updateClock, 1000);
 
-      // ==================== 2. 用户名首字母大写 + 无描边无阴影随机颜色头像 ====================
+      // ==================== 2. 用户名首字母大写 + 手动选择头像颜色（持久化记忆） ====================
       const STORAGE_KEY = 'macos_sequoia_username';
+      const COLOR_STORAGE_KEY = 'macos_sequoia_avatar_color';
+      const DEFAULT_AVATAR_COLOR = '#4e8df5';
+
       const avatarInitialEl = document.getElementById('avatar-initial');
       const desktopInitialEl = document.getElementById('desktop-initial');
       const usernameDisplayEl = document.getElementById('username-display');
@@ -828,15 +892,30 @@
       const desktopWelcomeEl = document.getElementById('desktop-welcome');
       const avatarBtn = document.getElementById('avatar-btn');
       const desktopAvatar = document.getElementById('desktop-avatar');
-      const randomColorBtn = document.getElementById('random-color-btn');
+      const swatchBtns = document.querySelectorAll('#avatar-color-swatches .color-swatch');
+      const customColorPicker = document.getElementById('custom-color-picker');
+      const customColorWrap = document.getElementById('custom-color-wrap');
 
-      function randomizeAvatarColor() {
-        const hue = Math.floor(Math.random() * 360);
-        const sat = 58 + Math.floor(Math.random() * 18);
-        const light = 50 + Math.floor(Math.random() * 11);
-        const color = `hsl(${hue}, ${sat}%, ${light}%)`;
-        avatarBtn.style.background = color;
-        desktopAvatar.style.background = color;
+      function applyAvatarColor(color, isCustom) {
+        const validColor = color || DEFAULT_AVATAR_COLOR;
+        avatarBtn.style.background = validColor;
+        desktopAvatar.style.background = validColor;
+
+        let matchedPreset = false;
+        swatchBtns.forEach((btn) => {
+          const isMatch = !isCustom && btn.dataset.color.toLowerCase() === validColor.toLowerCase();
+          btn.classList.toggle('active', isMatch);
+          if (isMatch) matchedPreset = true;
+        });
+
+        customColorWrap.classList.toggle('active', !matchedPreset);
+        if (/^#[0-9a-fA-F]{6}$/.test(validColor)) {
+          customColorPicker.value = validColor;
+        }
+
+        try {
+          localStorage.setItem(COLOR_STORAGE_KEY, validColor);
+        } catch (_) {}
       }
 
       function extractInitialUpper(name) {
@@ -869,28 +948,71 @@
       initialUser = initialUser || 'Administrator';
       usernameInputEl.value = initialUser;
       applyUsername(initialUser);
-      randomizeAvatarColor();
+
+      // 读取上次手动选定的头像颜色，若未选过则默认使用经典苹果蓝 (#4e8df5)，不再随机
+      let savedColor = DEFAULT_AVATAR_COLOR;
+      try {
+        savedColor = localStorage.getItem(COLOR_STORAGE_KEY) || DEFAULT_AVATAR_COLOR;
+      } catch (_) {}
+      applyAvatarColor(savedColor, false);
 
       usernameInputEl.addEventListener('input', (e) => {
         applyUsername(e.target.value);
       });
 
-      randomColorBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        randomizeAvatarColor();
+      swatchBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          applyAvatarColor(btn.dataset.color, false);
+        });
       });
 
-      // ==================== 3. 四张官方 macOS 实景壁纸切换与航拍运镜速度控制 ====================
+      customColorPicker.addEventListener('input', (e) => {
+        applyAvatarColor(e.target.value, true);
+      });
+
+      // ==================== 3. 每次刷新/打开随机取一张背景图 + 手动切换与运镜控制 ====================
+      const WALLPAPERS = [
+        './sequoia-sunrise.jpg',
+        './macos-sonoma.jpg',
+        './macos-bigsur.jpg',
+        './macos-tahoe.jpg'
+      ];
+      const LAST_WP_KEY = 'macos_sequoia_last_wallpaper';
+
       const layerA = document.getElementById('wp-layer-a');
       const layerB = document.getElementById('wp-layer-b');
-      let activeLayerIsA = true;
-      let currentImgSrc = './sequoia-sunrise.jpg';
-
       const wallpaperBtns = document.querySelectorAll('#wallpaper-pills .theme-pill');
       const speedBtns = document.querySelectorAll('#speed-pills .theme-pill');
 
+      function pickRandomWallpaper() {
+        let lastSrc = null;
+        try {
+          lastSrc = sessionStorage.getItem(LAST_WP_KEY);
+        } catch (_) {}
+
+        const pool = WALLPAPERS.length > 1
+          ? WALLPAPERS.filter((src) => src !== lastSrc)
+          : WALLPAPERS;
+
+        const chosen = pool[Math.floor(Math.random() * pool.length)];
+        try {
+          sessionStorage.setItem(LAST_WP_KEY, chosen);
+        } catch (_) {}
+        return chosen;
+      }
+
+      let activeLayerIsA = true;
+      let currentImgSrc = pickRandomWallpaper();
+      layerA.src = currentImgSrc;
+      layerB.src = currentImgSrc;
+
+      // 同步设置面板里当前随机抽中壁纸的高亮状态
+      wallpaperBtns.forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.img === currentImgSrc);
+      });
+
       // 预加载全部本地 4K 官方壁纸
-      ['./sequoia-sunrise.jpg', './macos-sonoma.jpg', './macos-bigsur.jpg', './macos-tahoe.jpg'].forEach((src) => {
+      WALLPAPERS.forEach((src) => {
         const img = new Image();
         img.src = src;
       });
@@ -900,6 +1022,10 @@
           const nextSrc = btn.dataset.img;
           if (!nextSrc || nextSrc === currentImgSrc) return;
           currentImgSrc = nextSrc;
+
+          try {
+            sessionStorage.setItem(LAST_WP_KEY, nextSrc);
+          } catch (_) {}
 
           wallpaperBtns.forEach((b) => b.classList.remove('active'));
           btn.classList.add('active');
