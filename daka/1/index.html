@@ -272,13 +272,18 @@
     }
 
     .avatar-initial {
-      font-family: var(--font-apple-num);
+      font-family: var(--font-apple-cn);
       font-size: 24px;
       font-weight: 700;
       color: #ffffff;
       line-height: 1;
       text-transform: uppercase;
       text-shadow: none;
+    }
+
+    .avatar-initial.is-cjk {
+      font-size: 21.5px;
+      font-weight: 600;
     }
 
     /* 用户名：纯白粗体 */
@@ -451,6 +456,48 @@
       margin-bottom: 6px;
     }
 
+    .user-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .user-pill {
+      height: 27px;
+      padding: 0 5px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .user-pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .user-pill:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .user-pill.active {
+      background: rgba(255, 255, 255, 0.28);
+      border-color: rgba(255, 255, 255, 0.65);
+      font-weight: 600;
+      color: #fff;
+    }
+
     .color-swatches {
       display: flex;
       align-items: center;
@@ -512,6 +559,7 @@
     .settings-input {
       width: 100%;
       height: 30px;
+      margin-top: 7px;
       padding: 0 10px;
       border-radius: 7px;
       border: 1px solid rgba(255, 255, 255, 0.24);
@@ -768,13 +816,13 @@
       </svg>
     </section>
 
-    <!-- 底部用户登录区域：无描边无阴影手动选色头像 + 用户名 + "使用触控 ID 或输入密码" -->
+    <!-- 底部用户登录区域：无描边无阴影专属固定色头像 + 内置轮换用户名 + "使用触控 ID 或输入密码" -->
     <section id="login-section" class="login-section" aria-label="用户登录">
-      <button id="avatar-btn" class="avatar-btn" type="button" title="点击选择头像颜色或修改用户名">
-        <span id="avatar-initial" class="avatar-initial">A</span>
+      <button id="avatar-btn" class="avatar-btn" type="button" title="点击手动选择头像颜色">
+        <span id="avatar-initial" class="avatar-initial">存</span>
       </button>
 
-      <div id="username-display" class="username-label" title="点击修改用户名">Administrator</div>
+      <div id="username-display" class="username-label" title="点击修改用户名">存</div>
 
       <div class="password-collapse">
         <form id="login-form" class="password-box" autocomplete="off">
@@ -802,9 +850,15 @@
     <div class="settings-title">macOS Sequoia 锁屏设置</div>
     <div class="field-group">
       <div class="field-label">
-        <label for="username-input">用户名（首字母自动大写）</label>
+        <label for="username-input">用户名（刷新按序轮换 / 可手动填写）</label>
       </div>
-      <input id="username-input" class="settings-input" type="text" maxlength="28" value="Administrator" placeholder="输入用户名" />
+      <div class="user-grid" id="builtin-user-pills">
+        <button type="button" class="user-pill" data-idx="0"><span class="user-pill-dot" style="background:#4e8df5;"></span>存</button>
+        <button type="button" class="user-pill" data-idx="1"><span class="user-pill-dot" style="background:#14b8a6;"></span>Amos</button>
+        <button type="button" class="user-pill" data-idx="2"><span class="user-pill-dot" style="background:#f59e0b;"></span>Zest</button>
+        <button type="button" class="user-pill" data-idx="3"><span class="user-pill-dot" style="background:#8b5cf6;"></span>lbn</button>
+      </div>
+      <input id="username-input" class="settings-input" type="text" maxlength="28" placeholder="手动填写自定义用户名..." />
     </div>
     <div class="field-group">
       <div class="field-label">
@@ -841,16 +895,16 @@
       </div>
     </div>
     <button id="popover-fs-btn" type="button" class="fullscreen-action-btn">进入全屏模式</button>
-    <div class="settings-note">点击头像或右上角设置图标可修改用户名与头像颜色。直接敲击键盘唤出密码框（密码 1234 解锁，Esc 收起）。</div>
+    <div class="settings-note">4 位内置用户各有固定头像色并随刷新按序轮换；点击头像或设置可随时手动改名与选色。</div>
   </aside>
 
   <!-- 解锁演示层 -->
   <section id="desktop-layer" class="desktop-layer">
     <div id="desktop-card" class="desktop-card">
       <div id="desktop-avatar" class="avatar-btn" style="cursor: default; margin-bottom: 4px;">
-        <span id="desktop-initial" class="avatar-initial">A</span>
+        <span id="desktop-initial" class="avatar-initial">存</span>
       </div>
-      <h2 id="desktop-welcome">欢迎回来，Administrator</h2>
+      <h2 id="desktop-welcome">欢迎回来，存</h2>
       <p>macOS Sequoia 15 已解锁</p>
       <button id="relock-btn" class="relock-btn" type="button">锁定屏幕 (⌃⌘Q)</button>
     </div>
@@ -880,10 +934,14 @@
       updateClock();
       setInterval(updateClock, 1000);
 
-      // ==================== 2. 用户名首字母大写 + 手动选择头像颜色（持久化记忆） ====================
-      const STORAGE_KEY = 'macos_sequoia_username';
-      const COLOR_STORAGE_KEY = 'macos_sequoia_avatar_color';
-      const DEFAULT_AVATAR_COLOR = '#4e8df5';
+      // ==================== 2. 4 个内置用户（各自固定专属颜色）按序轮换 + 手动改名与手动选色 ====================
+      const BUILTIN_USERS = [
+        { name: '存',   color: '#4e8df5' }, // 苹果蓝
+        { name: 'Amos', color: '#14b8a6' }, // 松石青
+        { name: 'Zest', color: '#f59e0b' }, // 琥珀金
+        { name: 'lbn',  color: '#8b5cf6' }  // 罗兰紫
+      ];
+      const USER_ROTATION_KEY = 'macos_sequoia_user_rotation_idx';
 
       const avatarInitialEl = document.getElementById('avatar-initial');
       const desktopInitialEl = document.getElementById('desktop-initial');
@@ -892,12 +950,13 @@
       const desktopWelcomeEl = document.getElementById('desktop-welcome');
       const avatarBtn = document.getElementById('avatar-btn');
       const desktopAvatar = document.getElementById('desktop-avatar');
+      const userPills = document.querySelectorAll('#builtin-user-pills .user-pill');
       const swatchBtns = document.querySelectorAll('#avatar-color-swatches .color-swatch');
       const customColorPicker = document.getElementById('custom-color-picker');
       const customColorWrap = document.getElementById('custom-color-wrap');
 
       function applyAvatarColor(color, isCustom) {
-        const validColor = color || DEFAULT_AVATAR_COLOR;
+        const validColor = color || '#4e8df5';
         avatarBtn.style.background = validColor;
         desktopAvatar.style.background = validColor;
 
@@ -912,10 +971,6 @@
         if (/^#[0-9a-fA-F]{6}$/.test(validColor)) {
           customColorPicker.value = validColor;
         }
-
-        try {
-          localStorage.setItem(COLOR_STORAGE_KEY, validColor);
-        } catch (_) {}
       }
 
       function extractInitialUpper(name) {
@@ -924,42 +979,69 @@
         return Array.from(cleaned)[0].toUpperCase();
       }
 
-      function applyUsername(rawName) {
+      function renderUsername(rawName) {
         const displayName = (rawName || '').trim() || 'User';
         const initial = extractInitialUpper(displayName);
+        const isCjk = /[\u4e00-\u9fff]/.test(initial);
 
         usernameDisplayEl.textContent = displayName;
         avatarInitialEl.textContent = initial;
         desktopInitialEl.textContent = initial;
+        avatarInitialEl.classList.toggle('is-cjk', isCjk);
+        desktopInitialEl.classList.toggle('is-cjk', isCjk);
         desktopWelcomeEl.textContent = `欢迎回来，${displayName}`;
 
-        try {
-          localStorage.setItem(STORAGE_KEY, displayName);
-        } catch (_) {}
+        userPills.forEach((pill, i) => {
+          pill.classList.toggle('active', BUILTIN_USERS[i].name === displayName);
+        });
       }
 
-      const urlParams = new URLSearchParams(window.location.search);
-      let initialUser = urlParams.get('user');
-      if (!initialUser) {
-        try {
-          initialUser = localStorage.getItem(STORAGE_KEY);
-        } catch (_) {}
-      }
-      initialUser = initialUser || 'Administrator';
-      usernameInputEl.value = initialUser;
-      applyUsername(initialUser);
+      function applyUserByIndex(idx, updateNextPointer) {
+        const safeIdx = ((idx % BUILTIN_USERS.length) + BUILTIN_USERS.length) % BUILTIN_USERS.length;
+        const userObj = BUILTIN_USERS[safeIdx];
+        usernameInputEl.value = userObj.name;
+        renderUsername(userObj.name);
+        applyAvatarColor(userObj.color, false);
 
-      // 读取上次手动选定的头像颜色，若未选过则默认使用经典苹果蓝 (#4e8df5)，不再随机
-      let savedColor = DEFAULT_AVATAR_COLOR;
+        if (updateNextPointer) {
+          const nextIdx = (safeIdx + 1) % BUILTIN_USERS.length;
+          try {
+            localStorage.setItem(USER_ROTATION_KEY, String(nextIdx));
+          } catch (_) {}
+        }
+      }
+
+      // 每次打开/刷新按 存 -> Amos -> Zest -> lbn 顺序轮换，并自动应用该用户固定的专属头像颜色
+      let currentRotationIdx = 0;
       try {
-        savedColor = localStorage.getItem(COLOR_STORAGE_KEY) || DEFAULT_AVATAR_COLOR;
+        const savedIdx = localStorage.getItem(USER_ROTATION_KEY);
+        if (savedIdx !== null) {
+          const parsed = parseInt(savedIdx, 10);
+          if (!Number.isNaN(parsed)) currentRotationIdx = parsed;
+        }
       } catch (_) {}
-      applyAvatarColor(savedColor, false);
 
-      usernameInputEl.addEventListener('input', (e) => {
-        applyUsername(e.target.value);
+      applyUserByIndex(currentRotationIdx, true);
+
+      // 点击内置用户胶囊切换为该用户及其固定头像色
+      userPills.forEach((pill) => {
+        pill.addEventListener('click', () => {
+          const idx = parseInt(pill.dataset.idx, 10);
+          applyUserByIndex(idx, true);
+        });
       });
 
+      // 手动填写自定义用户名（若刚好匹配内置用户名则同步其固定色，否则保持当前所选颜色）
+      usernameInputEl.addEventListener('input', (e) => {
+        const val = e.target.value;
+        renderUsername(val);
+        const matched = BUILTIN_USERS.find((u) => u.name === val.trim());
+        if (matched) {
+          applyAvatarColor(matched.color, false);
+        }
+      });
+
+      // 手动选择头像颜色（预设色卡 + 自由调色盘）
       swatchBtns.forEach((btn) => {
         btn.addEventListener('click', () => {
           applyAvatarColor(btn.dataset.color, false);
@@ -1117,18 +1199,19 @@
 
       document.addEventListener('keydown', (e) => {
         if (desktopLayerEl.classList.contains('active')) return;
-        const activeTag = document.activeElement && document.activeElement.tagName;
 
         if (e.key === 'Escape') {
           if (settingsPopover.classList.contains('open')) {
             settingsPopover.classList.remove('open');
+            usernameInputEl.blur();
           } else if (loginSection.classList.contains('typing')) {
             hidePasswordInput();
           }
           return;
         }
 
-        if (activeTag === 'INPUT' && document.activeElement === usernameInputEl) {
+        // 正在手动填写自定义用户名时，不拦截键盘输入
+        if (document.activeElement === usernameInputEl) {
           return;
         }
 
@@ -1207,22 +1290,24 @@
       // ==================== 6. 设置面板与真实电量 ====================
       const settingsToggle = document.getElementById('settings-toggle');
 
-      function openUsernameEditor(e) {
-        e.stopPropagation();
-        settingsPopover.classList.add('open');
-        setTimeout(() => {
-          usernameInputEl.focus();
-          usernameInputEl.select();
-        }, 60);
-      }
-
       settingsToggle.addEventListener('click', (e) => {
         e.stopPropagation();
         settingsPopover.classList.toggle('open');
       });
 
-      avatarBtn.addEventListener('click', openUsernameEditor);
-      usernameDisplayEl.addEventListener('click', openUsernameEditor);
+      avatarBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        settingsPopover.classList.toggle('open');
+      });
+
+      usernameDisplayEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        settingsPopover.classList.add('open');
+        setTimeout(() => {
+          usernameInputEl.focus();
+          usernameInputEl.select();
+        }, 50);
+      });
 
       if ('getBattery' in navigator) {
         navigator.getBattery().then((battery) => {
