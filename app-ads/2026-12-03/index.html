@@ -1022,8 +1022,9 @@
 
       const particles = [];
       const rays = [];
-      const PARTICLE_COUNT = 80;
-      const LINK_DIST = 135;
+      const blackHoles = [];
+      const PARTICLE_COUNT = 55;
+      const LINK_DIST = 115;
 
       function resize() {
         width = window.innerWidth;
@@ -1038,10 +1039,10 @@
         return {
           x: Math.random() * width,
           y: Math.random() * height,
-          vx: (Math.random() - 0.5) * 0.28,
-          vy: (Math.random() - 0.5) * 0.28,
-          r: Math.random() * 1.5 + 0.6,
-          alpha: Math.random() * 0.5 + 0.25,
+          vx: (Math.random() - 0.5) * 0.3,
+          vy: (Math.random() - 0.5) * 0.3,
+          r: Math.random() * 0.8 + 0.5,
+          alpha: Math.random() * 0.35 + 0.28,
           phase: Math.random() * Math.PI * 2,
           tint: Math.random() > 0.35 ? "165, 180, 252" : "192, 132, 252"
         };
@@ -1051,18 +1052,141 @@
         const fromLeft = Math.random() > 0.3;
         const startX = fromLeft ? Math.random() * width * 0.75 : width * (0.35 + Math.random() * 0.65);
         const startY = -30;
-        const angle = fromLeft ? Math.PI * (0.22 + Math.random() * 0.14) : Math.PI * (0.64 + Math.random() * 0.14);
-        const speed = 7 + Math.random() * 5;
+        const angle = fromLeft ? Math.PI * (0.2 + Math.random() * 0.16) : Math.PI * (0.64 + Math.random() * 0.16);
+        const speed = 9 + Math.random() * 6;
         rays.push({
           x: startX,
           y: startY,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
-          len: 90 + Math.random() * 110,
+          len: 150 + Math.random() * 130,
           life: 0,
-          maxLife: 70 + Math.random() * 45,
-          tint: Math.random() > 0.5 ? "199, 210, 254" : "167, 139, 250"
+          maxLife: 65 + Math.random() * 40,
+          tint: Math.random() > 0.45 ? "165, 180, 252" : "192, 132, 252"
         });
+      }
+
+      function spawnBlackHole() {
+        const margin = 150;
+        const x = margin + Math.random() * Math.max(100, width - margin * 2);
+        const y = margin + Math.random() * Math.max(100, height - margin * 2);
+        const wisps = [];
+        for (let i = 0; i < 36; i += 1) {
+          const orbitRatio = 1.18 + Math.random() * 1.45;
+          wisps.push({
+            orbit: orbitRatio,
+            angle: Math.random() * Math.PI * 2,
+            speed: (0.018 / Math.pow(orbitRatio, 1.35)) * (0.85 + Math.random() * 0.3),
+            size: 0.28 + Math.random() * 0.42,
+            alpha: 0.08 + Math.random() * 0.14,
+            hue: Math.random() > 0.4 ? "199, 210, 254" : "167, 139, 250"
+          });
+        }
+        blackHoles.push({
+          x,
+          y,
+          radius: 68 + Math.random() * 30,
+          tilt: -0.26 + (Math.random() - 0.5) * 0.24,
+          wisps,
+          life: 0,
+          maxLife: 520 + Math.floor(Math.random() * 180)
+        });
+      }
+
+      function drawDiskWisps(bh, r, fade, frontHalf) {
+        ctx.save();
+        ctx.rotate(bh.tilt);
+        for (let i = 0; i < bh.wisps.length; i += 1) {
+          const w = bh.wisps[i];
+          const sinA = Math.sin(w.angle);
+          if ((frontHalf && sinA < 0) || (!frontHalf && sinA >= 0)) continue;
+
+          const rx = r * w.orbit * 1.9;
+          const ry = r * w.orbit * 0.46;
+          const wx = Math.cos(w.angle) * rx;
+          const wy = sinA * ry;
+          const doppler = 0.72 + 0.38 * Math.max(0, -Math.cos(w.angle));
+          const wRadius = r * w.size;
+
+          ctx.save();
+          ctx.translate(wx, wy);
+          ctx.scale(1.9, 0.55);
+          const g = ctx.createRadialGradient(0, 0, 0, 0, 0, wRadius);
+          g.addColorStop(0, `rgba(${w.hue}, ${(w.alpha * doppler * fade).toFixed(3)})`);
+          g.addColorStop(0.55, `rgba(139, 92, 246, ${(w.alpha * 0.4 * doppler * fade).toFixed(3)})`);
+          g.addColorStop(1, "rgba(0, 0, 0, 0)");
+          ctx.beginPath();
+          ctx.arc(0, 0, wRadius, 0, Math.PI * 2);
+          ctx.fillStyle = g;
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      function drawBlackHole(bh) {
+        const p = bh.life / bh.maxLife;
+        const fade = p < 0.18 ? p / 0.18 : p > 0.78 ? Math.max(0, (1 - p) / 0.22) : 1;
+        const r = bh.radius * (0.82 + 0.18 * fade);
+
+        ctx.save();
+        ctx.translate(bh.x, bh.y);
+
+        // 1. 远场引力柔光晕
+        const outerGrad = ctx.createRadialGradient(0, 0, r * 0.8, 0, 0, r * 3.8);
+        outerGrad.addColorStop(0, `rgba(124, 58, 237, ${(0.24 * fade).toFixed(3)})`);
+        outerGrad.addColorStop(0.35, `rgba(67, 56, 202, ${(0.14 * fade).toFixed(3)})`);
+        outerGrad.addColorStop(0.7, `rgba(30, 27, 75, ${(0.05 * fade).toFixed(3)})`);
+        outerGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 3.8, 0, Math.PI * 2);
+        ctx.fillStyle = outerGrad;
+        ctx.fill();
+
+        // 2. 吸积盘基础柔光底盘
+        ctx.save();
+        ctx.rotate(bh.tilt);
+        ctx.scale(1.9, 0.46);
+        const diskGrad = ctx.createRadialGradient(0, 0, r * 0.85, 0, 0, r * 2.7);
+        diskGrad.addColorStop(0, "rgba(0, 0, 0, 0)");
+        diskGrad.addColorStop(0.24, `rgba(199, 210, 254, ${(0.18 * fade).toFixed(3)})`);
+        diskGrad.addColorStop(0.55, `rgba(139, 92, 246, ${(0.13 * fade).toFixed(3)})`);
+        diskGrad.addColorStop(0.84, `rgba(49, 46, 129, ${(0.05 * fade).toFixed(3)})`);
+        diskGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 2.7, 0, Math.PI * 2);
+        ctx.fillStyle = diskGrad;
+        ctx.fill();
+        ctx.restore();
+
+        // 3. 后半圈流体吸积盘（被事件视界遮挡）
+        drawDiskWisps(bh, r, fade, false);
+
+        // 4. 柔和光子晕环
+        const photonGrad = ctx.createRadialGradient(0, 0, r * 0.86, 0, 0, r * 1.28);
+        photonGrad.addColorStop(0, "rgba(0, 0, 0, 0)");
+        photonGrad.addColorStop(0.42, `rgba(199, 210, 254, ${(0.3 * fade).toFixed(3)})`);
+        photonGrad.addColorStop(0.75, `rgba(139, 92, 246, ${(0.1 * fade).toFixed(3)})`);
+        photonGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.28, 0, Math.PI * 2);
+        ctx.fillStyle = photonGrad;
+        ctx.fill();
+
+        // 5. 羽化边缘的纯黑事件视界核心
+        const coreGrad = ctx.createRadialGradient(0, 0, r * 0.8, 0, 0, r * 1.03);
+        coreGrad.addColorStop(0, `rgba(0, 0, 2, ${(0.99 * fade).toFixed(3)})`);
+        coreGrad.addColorStop(0.84, `rgba(0, 0, 2, ${(0.94 * fade).toFixed(3)})`);
+        coreGrad.addColorStop(1, "rgba(0, 0, 2, 0)");
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.03, 0, Math.PI * 2);
+        ctx.fillStyle = coreGrad;
+        ctx.fill();
+
+        // 6. 前半圈流体吸积盘（从事件视界前方掠过）
+        drawDiskWisps(bh, r, fade, true);
+
+        ctx.restore();
       }
 
       resize();
@@ -1081,24 +1205,65 @@
       });
 
       let frame = 0;
-      let nextRayFrame = 50;
+      let nextRayFrame = 25;
+      let nextBlackHoleFrame = 45;
 
       function tick() {
         frame += 1;
         ctx.clearRect(0, 0, width, height);
 
+        if (frame >= nextBlackHoleFrame && blackHoles.length === 0) {
+          spawnBlackHole();
+          nextBlackHoleFrame = frame + 260 + Math.floor(Math.random() * 180);
+        }
+
+        for (let i = blackHoles.length - 1; i >= 0; i -= 1) {
+          const bh = blackHoles[i];
+          bh.life += 1;
+          for (let k = 0; k < bh.wisps.length; k += 1) {
+            bh.wisps[k].angle += bh.wisps[k].speed;
+          }
+          drawBlackHole(bh);
+          if (bh.life >= bh.maxLife) {
+            blackHoles.splice(i, 1);
+          }
+        }
+
         for (let i = 0; i < particles.length; i += 1) {
           const p = particles[i];
+
+          // 黑洞引力牵引
+          for (let b = 0; b < blackHoles.length; b += 1) {
+            const bh = blackHoles[b];
+            const dx = bh.x - p.x;
+            const dy = bh.y - p.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < bh.radius * 0.9) {
+              Object.assign(p, createParticle());
+              break;
+            }
+            if (dist < 260 && dist > 1) {
+              const pull = (1 - dist / 260) * 0.045;
+              p.vx += (dx / dist) * pull - (dy / dist) * pull * 0.55;
+              p.vy += (dy / dist) * pull + (dx / dist) * pull * 0.55;
+              const speed = Math.hypot(p.vx, p.vy);
+              if (speed > 2.2) {
+                p.vx = (p.vx / speed) * 2.2;
+                p.vy = (p.vy / speed) * 2.2;
+              }
+            }
+          }
+
           p.x += p.vx;
           p.y += p.vy;
-          p.phase += 0.02;
+          p.phase += 0.03;
 
           if (p.x < -10) p.x = width + 10;
           if (p.x > width + 10) p.x = -10;
           if (p.y < -10) p.y = height + 10;
           if (p.y > height + 10) p.y = -10;
 
-          const twinkle = p.alpha * (0.65 + 0.35 * Math.sin(p.phase));
+          const twinkle = p.alpha * (0.7 + 0.3 * Math.sin(p.phase));
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
           ctx.fillStyle = `rgba(${p.tint}, ${twinkle.toFixed(3)})`;
@@ -1115,7 +1280,7 @@
               ctx.moveTo(p.x, p.y);
               ctx.lineTo(q.x, q.y);
               ctx.strokeStyle = `rgba(165, 180, 252, ${lineAlpha.toFixed(3)})`;
-              ctx.lineWidth = 0.7;
+              ctx.lineWidth = 0.6;
               ctx.stroke();
             }
           }
@@ -1123,20 +1288,20 @@
           const mdx = p.x - mouse.x;
           const mdy = p.y - mouse.y;
           const mdist = Math.hypot(mdx, mdy);
-          if (mdist < 160) {
-            const mAlpha = (1 - mdist / 160) * 0.28;
+          if (mdist < 145) {
+            const mAlpha = (1 - mdist / 145) * 0.25;
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(mouse.x, mouse.y);
             ctx.strokeStyle = `rgba(199, 210, 254, ${mAlpha.toFixed(3)})`;
-            ctx.lineWidth = 0.85;
+            ctx.lineWidth = 0.75;
             ctx.stroke();
           }
         }
 
         if (frame >= nextRayFrame) {
           spawnRay();
-          nextRayFrame = frame + 90 + Math.floor(Math.random() * 120);
+          nextRayFrame = frame + 35 + Math.floor(Math.random() * 45);
         }
 
         for (let i = rays.length - 1; i >= 0; i -= 1) {
@@ -1153,22 +1318,27 @@
 
           const grad = ctx.createLinearGradient(tailX, tailY, r.x, r.y);
           grad.addColorStop(0, `rgba(${r.tint}, 0)`);
-          grad.addColorStop(0.7, `rgba(${r.tint}, ${(0.25 * fade).toFixed(3)})`);
-          grad.addColorStop(1, `rgba(248, 250, 252, ${(0.85 * fade).toFixed(3)})`);
+          grad.addColorStop(0.65, `rgba(${r.tint}, ${(0.45 * fade).toFixed(3)})`);
+          grad.addColorStop(1, `rgba(248, 250, 252, ${(0.95 * fade).toFixed(3)})`);
 
           ctx.beginPath();
           ctx.moveTo(tailX, tailY);
           ctx.lineTo(r.x, r.y);
           ctx.strokeStyle = grad;
-          ctx.lineWidth = 1.6;
+          ctx.lineWidth = 2.4;
           ctx.stroke();
 
           ctx.beginPath();
-          ctx.arc(r.x, r.y, 1.8, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(248, 250, 252, ${(0.9 * fade).toFixed(3)})`;
+          ctx.arc(r.x, r.y, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${r.tint}, ${(0.35 * fade).toFixed(3)})`;
           ctx.fill();
 
-          if (r.life >= r.maxLife || r.x < -200 || r.x > width + 200 || r.y > height + 200) {
+          ctx.beginPath();
+          ctx.arc(r.x, r.y, 2.2, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(248, 250, 252, ${(0.95 * fade).toFixed(3)})`;
+          ctx.fill();
+
+          if (r.life >= r.maxLife || r.x < -250 || r.x > width + 250 || r.y > height + 250) {
             rays.splice(i, 1);
           }
         }
