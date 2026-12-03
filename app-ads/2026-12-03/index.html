@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>app-ads.txt 批量更新部署工具</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --success: #16a34a;
+      --success-soft: #f0fdf4;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --error: #dc2626;
+      --error-soft: #fef2f2;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 36px auto;
+      padding: 0 20px 60px;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .header p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      background: var(--success-soft);
+      color: var(--success);
+      border: 1px solid #bbf7d0;
+    }
+
+    .badge.missing {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border-color: #fde68a;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .section-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 10px;
+    }
+
+    .section-title {
+      font-size: 15px;
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .token-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .token-row input {
+      flex: 1;
+      min-width: 220px;
+    }
+
+    .small-btn {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .small-btn:hover {
+      background: #f1f5f9;
+    }
+
+    .hint {
+      margin: 8px 0 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      color: var(--primary);
+      cursor: pointer;
+      font-size: 13px;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+
+    .link-btn:hover {
+      background: var(--primary-soft);
+    }
+
+    .repo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+
+    .repo-card {
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      user-select: none;
+      background: #fff;
+    }
+
+    .repo-card:hover {
+      border-color: #93c5fd;
+    }
+
+    .repo-card.selected {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .repo-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .repo-check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 15px;
+    }
+
+    .repo-check input {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    .repo-sub {
+      margin-top: 6px;
+      font-size: 12.5px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .preview-btn {
+      font-size: 12px;
+      color: var(--primary);
+      background: #fff;
+      border: 1px solid #bfdbfe;
+      border-radius: 6px;
+      padding: 2px 8px;
+      cursor: pointer;
+    }
+
+    .preview-btn:hover {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .preview-box {
+      margin-top: 14px;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 12.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      display: none;
+    }
+
+    .preview-box.open {
+      display: block;
+    }
+
+    .preview-meta {
+      display: flex;
+      justify-content: space-between;
+      color: #94a3b8;
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+
+    .preview-box pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    textarea, input[type="text"], input[type="password"] {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 12px;
+      font-size: 13.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    textarea {
+      min-height: 160px;
+      resize: vertical;
+      line-height: 1.6;
+    }
+
+    textarea:focus, input[type="text"]:focus, input[type="password"]:focus {
+      border-color: var(--primary);
+    }
+
+    .options-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    .checkbox-label input {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--primary);
+    }
+
+    .line-count {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .commit-input-wrap {
+      margin-top: 12px;
+    }
+
+    .commit-input-wrap label {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .submit-btn {
+      width: 100%;
+      padding: 13px 20px;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .submit-btn:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .submit-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .results {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .result-item {
+      padding: 12px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 14px;
+    }
+
+    .result-item.success {
+      background: var(--success-soft);
+      border-color: #bbf7d0;
+    }
+
+    .result-item.skipped {
+      background: var(--warn-soft);
+      border-color: #fde68a;
+    }
+
+    .result-item.error {
+      background: var(--error-soft);
+      border-color: #fecaca;
+    }
+
+    .result-link {
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 500;
+      font-size: 13px;
+    }
+
+    .result-link:hover {
+      text-decoration: underline;
+    }
+
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(2px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+    }
+
+    .loading-overlay.open {
+      display: flex;
+    }
+
+    .loading-dialog {
+      background: #fff;
+      border-radius: 14px;
+      padding: 24px 32px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      min-width: 240px;
+      text-align: center;
+    }
+
+    .spinner {
+      width: 34px;
+      height: 34px;
+      border: 3.5px solid #e2e8f0;
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .loading-text {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .loading-sub {
+      font-size: 13px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1>app-ads.txt 自动更新与部署</h1>
+        <p>纯静态网页直连 GitHub API，提交后将自动 Commit 到目标仓库的 main 分支</p>
+      </div>
+      <div id="tokenBadge" class="badge missing">请填写 GitHub Token</div>
+    </div>
+
+    <div class="card">
+      <div class="section-top" style="margin-bottom: 10px;">
+        <h2 class="section-title">0. GitHub Personal Access Token（仅保存在当前浏览器）</h2>
+        <button type="button" class="link-btn" id="verifyTokenBtn">验证连接</button>
+      </div>
+      <div class="token-row">
+        <input type="password" id="tokenInput" placeholder="粘贴具备 repo 权限的 ghp_... Token" />
+        <button type="button" class="small-btn" id="toggleTokenBtn">显示</button>
+        <button type="button" class="small-btn" id="clearTokenBtn">清除</button>
+      </div>
+      <p class="hint">Token 仅保存在你当前浏览器的 localStorage 中，直接向 api.github.com 发起请求，不会经过任何第三方服务器。</p>
+    </div>
+
+    <div class="card">
+      <div class="section-top">
+        <h2 class="section-title">1. 选择目标仓库（可多选）</h2>
+        <button type="button" class="link-btn" id="toggleAllBtn">全选 / 取消全选</button>
+      </div>
+      <div class="repo-grid" id="repoGrid"></div>
+      <div class="preview-box" id="previewBox">
+        <div class="preview-meta">
+          <span id="previewTitle">预览</span>
+          <span id="previewStats"></span>
+        </div>
+        <pre id="previewContent"></pre>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-top">
+        <h2 class="section-title">2. 填写要追加到 app-ads.txt 末尾的内容</h2>
+        <span class="line-count" id="lineCount">待追加 0 行</span>
+      </div>
+      <textarea
+        id="contentInput"
+        placeholder="每行一条记录，例如：&#10;google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0&#10;facebook.com, 000000000000000, DIRECT, c3e20eee3f780d68"
+      ></textarea>
+
+      <div class="options-row">
+        <label class="checkbox-label">
+          <input type="checkbox" id="dedupCheck" checked />
+          自动跳过仓库中已存在的重复行
+        </label>
+      </div>
+
+      <div class="commit-input-wrap">
+        <label for="commitMsg">Commit 信息（可选，留空自动生成）</label>
+        <input type="text" id="commitMsg" placeholder="例如：chore: update app-ads.txt" />
+      </div>
+    </div>
+
+    <button type="button" class="submit-btn" id="submitBtn">提交并自动部署到 GitHub</button>
+
+    <div class="card" id="resultCard" style="display: none; margin-top: 18px;">
+      <div class="section-top">
+        <h2 class="section-title">部署结果</h2>
+      </div>
+      <div class="results" id="resultsList"></div>
+    </div>
+  </div>
+
+  <div class="loading-overlay" id="loadingOverlay" aria-live="polite" aria-busy="true">
+    <div class="loading-dialog">
+      <div class="spinner"></div>
+      <div class="loading-text">正在提交并部署到 GitHub...</div>
+      <div class="loading-sub" id="loadingSub">请稍候，正在同步更新选中的仓库</div>
+    </div>
+  </div>
+
+  <script>
+    const REPOS = [
+      { id: "ChaloFit", label: "记步", fullName: "maomengen092/ChaloFit", branch: "main", filePath: "app-ads.txt" },
+      { id: "FactSurveyGlobal", label: "答题", fullName: "maomengen092/FactSurveyGlobal", branch: "main", filePath: "app-ads.txt" },
+      { id: "JalSip", label: "喝水", fullName: "maomengen092/JalSip", branch: "main", filePath: "app-ads.txt" },
+      { id: "TestAppAds", label: "测试", fullName: "maomengen092/TestAppAds", branch: "main", filePath: "app-ads.txt" }
+    ];
+
+    const TOKEN_STORAGE_KEY = "app_ads_github_pat";
+
+    const tokenInput = document.getElementById("tokenInput");
+    const toggleTokenBtn = document.getElementById("toggleTokenBtn");
+    const clearTokenBtn = document.getElementById("clearTokenBtn");
+    const verifyTokenBtn = document.getElementById("verifyTokenBtn");
+    const tokenBadge = document.getElementById("tokenBadge");
+
+    const repoGrid = document.getElementById("repoGrid");
+    const toggleAllBtn = document.getElementById("toggleAllBtn");
+    const contentInput = document.getElementById("contentInput");
+    const lineCountEl = document.getElementById("lineCount");
+    const dedupCheck = document.getElementById("dedupCheck");
+    const commitMsgInput = document.getElementById("commitMsg");
+    const submitBtn = document.getElementById("submitBtn");
+    const previewBox = document.getElementById("previewBox");
+    const previewTitle = document.getElementById("previewTitle");
+    const previewStats = document.getElementById("previewStats");
+    const previewContent = document.getElementById("previewContent");
+    const resultCard = document.getElementById("resultCard");
+    const resultsList = document.getElementById("resultsList");
+    const loadingOverlay = document.getElementById("loadingOverlay");
+    const loadingSub = document.getElementById("loadingSub");
+
+    const selected = new Set();
+
+    function utf8ToBase64(str) {
+      const bytes = new TextEncoder().encode(str);
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 1) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binary);
+    }
+
+    function base64ToUtf8(b64) {
+      const clean = String(b64 || "").replace(/\s/g, "");
+      const binary = atob(clean);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return new TextDecoder().decode(bytes);
+    }
+
+    function getToken() {
+      return tokenInput.value.trim();
+    }
+
+    function updateTokenBadge() {
+      const token = getToken();
+      if (token) {
+        tokenBadge.textContent = "已填写 Token（本地已记忆）";
+        tokenBadge.className = "badge";
+      } else {
+        tokenBadge.textContent = "请填写 GitHub Token";
+        tokenBadge.className = "badge missing";
+      }
+    }
+
+    async function githubRequest(endpoint, token, options = {}) {
+      const res = await fetch(`https://api.github.com${endpoint}`, {
+        method: options.method || "GET",
+        cache: "no-store",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          ...(options.body ? { "Content-Type": "application/json; charset=utf-8" } : {})
+        },
+        body: options.body ? JSON.stringify(options.body) : undefined
+      });
+
+      const text = await res.text();
+      let json = null;
+      try {
+        json = text ? JSON.parse(text) : null;
+      } catch {
+        json = null;
+      }
+
+      if (!res.ok) {
+        throw new Error((json && json.message) || `GitHub API 错误 (${res.status})`);
+      }
+      return json;
+    }
+
+    async function fetchAppAdsFile(repoCfg, token) {
+      const data = await githubRequest(
+        `/repos/${repoCfg.fullName}/contents/${repoCfg.filePath}?ref=${repoCfg.branch}`,
+        token
+      );
+      const raw = base64ToUtf8(data.content || "");
+      return { sha: data.sha, size: data.size, raw };
+    }
+
+    function buildUpdatedContent(raw, inputContent, deduplicate) {
+      const eol = raw.includes("\r\n") ? "\r\n" : "\n";
+      const existingSet = new Set(raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+      const incomingLines = String(inputContent || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+
+      const linesToAppend = [];
+      let skippedCount = 0;
+
+      for (const line of incomingLines) {
+        if (deduplicate && existingSet.has(line)) {
+          skippedCount += 1;
+          continue;
+        }
+        if (deduplicate) existingSet.add(line);
+        linesToAppend.push(line);
+      }
+
+      if (linesToAppend.length === 0) {
+        return { changed: false, addedCount: 0, skippedCount, newRaw: raw };
+      }
+
+      const prefix = raw.length === 0 || raw.endsWith("\n") ? raw : raw + eol;
+      return {
+        changed: true,
+        addedCount: linesToAppend.length,
+        skippedCount,
+        newRaw: prefix + linesToAppend.join(eol) + eol
+      };
+    }
+
+    function renderRepos() {
+      repoGrid.innerHTML = "";
+      for (const repo of REPOS) {
+        const isChecked = selected.has(repo.fullName);
+        const card = document.createElement("div");
+        card.className = `repo-card ${isChecked ? "selected" : ""}`;
+        card.innerHTML = `
+          <div class="repo-card-head">
+            <label class="repo-check">
+              <input type="checkbox" ${isChecked ? "checked" : ""} />
+              <span>${repo.label}</span>
+            </label>
+            <button type="button" class="preview-btn">查看末尾</button>
+          </div>
+          <div class="repo-sub">${repo.fullName}</div>
+        `;
+
+        const checkbox = card.querySelector("input");
+        card.addEventListener("click", (e) => {
+          if (e.target.classList.contains("preview-btn")) return;
+          if (e.target !== checkbox) checkbox.checked = !checkbox.checked;
+          if (checkbox.checked) selected.add(repo.fullName);
+          else selected.delete(repo.fullName);
+          card.classList.toggle("selected", checkbox.checked);
+        });
+
+        card.querySelector(".preview-btn").addEventListener("click", (e) => {
+          e.stopPropagation();
+          loadPreview(repo);
+        });
+
+        repoGrid.appendChild(card);
+      }
+    }
+
+    async function loadPreview(repo) {
+      const token = getToken();
+      if (!token) {
+        alert("请先在上方填写 GitHub Token");
+        tokenInput.focus();
+        return;
+      }
+
+      previewBox.classList.add("open");
+      previewTitle.textContent = `${repo.label}（${repo.fullName}）末尾 10 行`;
+      previewStats.textContent = "加载中...";
+      previewContent.textContent = "";
+
+      try {
+        const file = await fetchAppAdsFile(repo, token);
+        const nonEmptyLines = file.raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
+        previewStats.textContent = `共 ${nonEmptyLines.length} 行 · ${file.size} bytes`;
+        previewContent.textContent = nonEmptyLines.slice(-10).join("\n") || "(空文件)";
+      } catch (err) {
+        previewStats.textContent = "加载失败";
+        previewContent.textContent = err.message;
+      }
+    }
+
+    tokenInput.value = localStorage.getItem(TOKEN_STORAGE_KEY) || "";
+    updateTokenBadge();
+
+    tokenInput.addEventListener("input", () => {
+      localStorage.setItem(TOKEN_STORAGE_KEY, tokenInput.value.trim());
+      updateTokenBadge();
+    });
+
+    toggleTokenBtn.addEventListener("click", () => {
+      const isHidden = tokenInput.type === "password";
+      tokenInput.type = isHidden ? "text" : "password";
+      toggleTokenBtn.textContent = isHidden ? "隐藏" : "显示";
+    });
+
+    clearTokenBtn.addEventListener("click", () => {
+      tokenInput.value = "";
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      updateTokenBadge();
+    });
+
+    verifyTokenBtn.addEventListener("click", async () => {
+      const token = getToken();
+      if (!token) {
+        alert("请先填写 GitHub Token");
+        return;
+      }
+      tokenBadge.textContent = "验证中...";
+      try {
+        const user = await githubRequest("/user", token);
+        tokenBadge.textContent = `已连接：${user.login}`;
+        tokenBadge.className = "badge";
+      } catch (err) {
+        tokenBadge.textContent = "Token 验证失败";
+        tokenBadge.className = "badge missing";
+        alert("Token 验证失败：" + err.message);
+      }
+    });
+
+    toggleAllBtn.addEventListener("click", () => {
+      if (selected.size === REPOS.length) selected.clear();
+      else REPOS.forEach((r) => selected.add(r.fullName));
+      renderRepos();
+    });
+
+    contentInput.addEventListener("input", () => {
+      const lines = contentInput.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      lineCountEl.textContent = `待追加 ${lines.length} 行`;
+    });
+
+    submitBtn.addEventListener("click", async () => {
+      const token = getToken();
+      if (!token) {
+        alert("请先在上方填写 GitHub Token");
+        tokenInput.focus();
+        return;
+      }
+      if (selected.size === 0) {
+        alert("请至少选择一个目标仓库");
+        return;
+      }
+      if (!contentInput.value.trim()) {
+        alert("请填写要追加到 app-ads.txt 的内容");
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "正在提交并部署到 GitHub...";
+      loadingSub.textContent = `准备提交 ${selected.size} 个仓库...`;
+      loadingOverlay.classList.add("open");
+      resultCard.style.display = "none";
+
+      const customMsg = commitMsgInput.value.trim();
+      const deduplicate = dedupCheck.checked;
+      const results = [];
+      const selectedList = Array.from(selected);
+
+      try {
+        for (let i = 0; i < selectedList.length; i += 1) {
+          const fullName = selectedList[i];
+          const repoCfg = REPOS.find((r) => r.fullName === fullName);
+          if (!repoCfg) continue;
+
+          loadingSub.textContent = `正在处理：${repoCfg.label}（${i + 1}/${selectedList.length}）...`;
+
+          try {
+            const file = await fetchAppAdsFile(repoCfg, token);
+            const updated = buildUpdatedContent(file.raw, contentInput.value, deduplicate);
+
+            if (!updated.changed) {
+              results.push({
+                repo: repoCfg.fullName,
+                label: repoCfg.label,
+                status: "skipped",
+                message: "内容已全部存在，跳过提交"
+              });
+              continue;
+            }
+
+            const commitMsg = customMsg || `chore: append ${updated.addedCount} line(s) to app-ads.txt`;
+            const putRes = await githubRequest(
+              `/repos/${repoCfg.fullName}/contents/${repoCfg.filePath}`,
+              token,
+              {
+                method: "PUT",
+                body: {
+                  message: commitMsg,
+                  content: utf8ToBase64(updated.newRaw),
+                  sha: file.sha,
+                  branch: repoCfg.branch
+                }
+              }
+            );
+
+            results.push({
+              repo: repoCfg.fullName,
+              label: repoCfg.label,
+              status: "success",
+              commitUrl: putRes.commit && putRes.commit.html_url,
+              message:
+                `成功新增 ${updated.addedCount} 行` +
+                (updated.skippedCount ? `（跳过重复 ${updated.skippedCount} 行）` : "")
+            });
+          } catch (err) {
+            results.push({
+              repo: repoCfg.fullName,
+              label: repoCfg.label,
+              status: "error",
+              message: err.message
+            });
+          }
+        }
+
+        resultsList.innerHTML = "";
+        for (const item of results) {
+          const row = document.createElement("div");
+          row.className = `result-item ${item.status}`;
+          row.innerHTML = `
+            <div>
+              <strong>${item.label}</strong>（${item.repo}）：${item.message}
+            </div>
+            ${item.commitUrl ? `<a class="result-link" href="${item.commitUrl}" target="_blank" rel="noopener">查看 Commit →</a>` : ""}
+          `;
+          resultsList.appendChild(row);
+        }
+        resultCard.style.display = "block";
+      } finally {
+        loadingOverlay.classList.remove("open");
+        submitBtn.disabled = false;
+        submitBtn.textContent = "提交并自动部署到 GitHub";
+      }
+    });
+
+    renderRepos();
+  </script>
+</body>
+</html>
