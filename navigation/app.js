@@ -211,11 +211,15 @@ projectButtons.forEach((button) => {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
       gl.uniform1i(gl.getUniformLocation(prog, 'u_texMars'), 0);
 
+      const dynamicLink = document.querySelector('[data-project*="app-ads"] .version-item a');
+      const dynamicMarsUrl = dynamicLink ? dynamicLink.getAttribute('href').replace(/\/?$/, '/textures/mars-8k.jpg') : null;
       const fallbackUrls = [
+        '/app-ads/2026-12-03/textures/mars-8k.jpg',
+        ...(dynamicMarsUrl ? [dynamicMarsUrl] : []),
         '/app-ads-manager/2026-12-03/textures/mars-8k.jpg',
         '/textures/mars-8k.jpg',
         './textures/mars-8k.jpg',
-        'https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/marsmap1k.jpg'
+        'https://raw.githubusercontent.com/wuyanzu-2026/wuyanzu/main/app-ads/2026-12-03/textures/mars-8k.jpg'
       ];
 
       let urlIdx = 0;
