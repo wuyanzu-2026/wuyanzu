@@ -1,4 +1,4 @@
-// Each project button controls only its own date-version panel.
+﻿// Each project button controls only its own date-version panel.
 const projectButtons = document.querySelectorAll('.project-toggle');
 
 projectButtons.forEach((button) => {
@@ -13,22 +13,22 @@ projectButtons.forEach((button) => {
     panel.hidden = isExpanded;
   });
 });
-
-// Deep Space Background: 4K Sharp Night Earth + Cosmic Particles & Slow Rays
+// Deep Space Mars Background: 8K Reference-Graded Mars (Creamy Apricot + Terracotta + Dusty Mauve, 30% SE Shadow) + Cosmic Particles & Slow Rays
+// Requires <canvas id="spaceCanvas" aria-hidden="true"></canvas> inside <body>.
 (function initSpaceCanvas() {
   const fxCanvas = document.getElementById('spaceCanvas');
   if (!fxCanvas) return;
 
   const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const earthCanvas = document.createElement('canvas');
-  earthCanvas.setAttribute('aria-hidden', 'true');
-  earthCanvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;';
-  fxCanvas.parentNode.insertBefore(earthCanvas, fxCanvas);
+  const marsCanvas = document.createElement('canvas');
+  marsCanvas.setAttribute('aria-hidden', 'true');
+  marsCanvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;';
+  fxCanvas.parentNode.insertBefore(marsCanvas, fxCanvas);
 
-  // ================= 1. WebGL 4K Sharp Night Earth =================
-  const gl = earthCanvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: false });
-  let resizeEarth = () => {};
+  // ================= 1. WebGL 8K Cinema-Graded Mars =================
+  const gl = marsCanvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: false });
+  let resizeMars = () => {};
 
   if (gl) {
     const anisoExt =
@@ -36,6 +36,7 @@ projectButtons.forEach((button) => {
       gl.getExtension('MOZ_EXT_texture_filter_anisotropic') ||
       gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
     const maxAniso = anisoExt ? gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1;
+    const maxTexSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
 
     const vsSource = `
       attribute vec2 a_pos;
@@ -54,21 +55,58 @@ projectButtons.forEach((button) => {
       uniform float u_radius;
       uniform float u_rot;
       uniform float u_ready;
-      uniform sampler2D u_texDay;
-      uniform sampler2D u_texNight;
-      uniform sampler2D u_texBump;
+      uniform sampler2D u_texMars;
 
       const float PI = 3.14159265359;
 
-      vec3 sampleSharp(sampler2D tex, vec2 uv) {
-        vec2 stepPx = vec2(1.0 / 4096.0, 1.0 / 2048.0);
-        vec3 c = texture2D(tex, uv).rgb;
-        vec3 n1 = texture2D(tex, uv + vec2(stepPx.x, 0.0)).rgb;
-        vec3 n2 = texture2D(tex, uv - vec2(stepPx.x, 0.0)).rgb;
-        vec3 n3 = texture2D(tex, uv + vec2(0.0, stepPx.y)).rgb;
-        vec3 n4 = texture2D(tex, uv - vec2(0.0, stepPx.y)).rgb;
-        vec3 blur = (n1 + n2 + n3 + n4) * 0.25;
-        return max(vec3(0.0), c + (c - blur) * 0.65);
+      float getLuma(vec3 col) {
+        return dot(col, vec3(0.299, 0.587, 0.114));
+      }
+
+      vec3 sampleCrispMars(sampler2D tex, vec2 uv, out vec2 grad) {
+        vec2 fine = vec2(1.0 / 6144.0, 1.0 / 3072.0);
+        vec2 mid  = vec2(1.0 / 1600.0, 1.0 / 800.0);
+
+        vec3 c  = texture2D(tex, uv).rgb;
+        vec3 fR = texture2D(tex, uv + vec2(fine.x, 0.0)).rgb;
+        vec3 fL = texture2D(tex, uv - vec2(fine.x, 0.0)).rgb;
+        vec3 fU = texture2D(tex, uv + vec2(0.0, fine.y)).rgb;
+        vec3 fD = texture2D(tex, uv - vec2(0.0, fine.y)).rgb;
+
+        vec3 mR = texture2D(tex, uv + vec2(mid.x, 0.0)).rgb;
+        vec3 mL = texture2D(tex, uv - vec2(mid.x, 0.0)).rgb;
+        vec3 mU = texture2D(tex, uv + vec2(0.0, mid.y)).rgb;
+        vec3 mD = texture2D(tex, uv - vec2(0.0, mid.y)).rgb;
+
+        vec3 fineBlur = (fR + fL + fU + fD) * 0.25;
+        vec3 midBlur  = (mR + mL + mU + mD) * 0.25;
+
+        grad = vec2(
+          (getLuma(fL) - getLuma(fR)) * 1.25 + (getLuma(mL) - getLuma(mR)) * 0.85,
+          (getLuma(fD) - getLuma(fU)) * 1.25 + (getLuma(mD) - getLuma(mU)) * 0.85
+        );
+
+        vec3 sharp = c + (c - fineBlur) * 0.68 + (c - midBlur) * 0.32;
+        return clamp(sharp, 0.0, 1.2);
+      }
+
+      vec3 gradeReferenceMars(vec3 rawCol) {
+        float luma = getLuma(rawCol);
+        float t = smoothstep(0.14, 0.84, luma);
+
+        vec3 dustyMauveDark = vec3(0.34, 0.24, 0.29);
+        vec3 warmTerracotta = vec3(0.76, 0.43, 0.28);
+        vec3 creamyApricot  = vec3(0.93, 0.74, 0.54);
+
+        vec3 paletteCol;
+        if (t < 0.46) {
+          paletteCol = mix(dustyMauveDark, warmTerracotta, smoothstep(0.0, 0.46, t));
+        } else {
+          paletteCol = mix(warmTerracotta, creamyApricot, smoothstep(0.46, 1.0, t));
+        }
+
+        vec3 softRaw = mix(vec3(luma), rawCol, 1.05) * vec3(1.06, 0.92, 0.82);
+        return mix(paletteCol, softRaw, 0.28);
       }
 
       void main() {
@@ -81,69 +119,59 @@ projectButtons.forEach((button) => {
         vec2 p = (fragPx - u_center) / u_radius;
         float dist = length(p);
 
-        vec3 sunDir = normalize(vec3(-0.76, 0.46, -0.44));
+        vec3 sunDir = normalize(vec3(-0.62, 0.54, 0.57));
 
         if (dist > 1.0) {
           float d = dist - 1.0;
-          if (d > 0.40) {
+          if (d > 0.18) {
             gl_FragColor = vec4(0.0);
             return;
           }
           vec3 edgeN = normalize(vec3(p.x, -p.y, 0.05));
-          float sunRim = smoothstep(-0.45, 0.75, dot(edgeN, sunDir));
-          float glow = exp(-d * 10.5) * (0.10 + 0.58 * sunRim);
-          vec3 haloCol = mix(vec3(0.07, 0.18, 0.48), vec3(0.32, 0.70, 1.0), sunRim);
-          gl_FragColor = vec4(haloCol, clamp(glow, 0.0, 0.85));
+          float sunRim = smoothstep(0.0, 0.85, dot(edgeN, sunDir));
+          float glow = exp(-d * 24.0) * 0.18 * sunRim;
+          vec3 haloCol = vec3(0.92, 0.68, 0.48);
+          gl_FragColor = vec4(haloCol, clamp(glow, 0.0, 0.35));
           return;
         }
 
         float z = sqrt(max(0.0, 1.0 - dist * dist));
         vec3 n = vec3(p.x, -p.y, z);
-        float edgeAA = smoothstep(1.0, 1.0 - (1.4 / u_radius), dist);
+        float edgeAA = smoothstep(1.0, 1.0 - (1.5 / u_radius), dist);
 
-        float tilt = 0.34;
+        float tilt = 0.22;
         float ct = cos(tilt);
         float st = sin(tilt);
         vec3 q = vec3(n.x * ct - n.y * st, n.x * st + n.y * ct, n.z);
 
         float latV = acos(clamp(q.y, -1.0, 1.0)) / PI;
         float lon = atan(q.x, q.z);
-        vec2 uv = vec2(lon / (2.0 * PI) + 0.82 - u_rot, latV);
+        vec2 uv = vec2(lon / (2.0 * PI) + 0.53 - u_rot, latV);
 
-        vec3 dayCol = sampleSharp(u_texDay, uv);
-        vec3 nightCol = sampleSharp(u_texNight, uv);
+        vec2 detailGrad;
+        vec3 sharpRaw = sampleCrispMars(u_texMars, uv, detailGrad);
+        vec3 albedo = gradeReferenceMars(sharpRaw);
 
-        vec2 bStep = vec2(1.0 / 2048.0, 1.0 / 1024.0);
-        float hL = texture2D(u_texBump, uv - vec2(bStep.x, 0.0)).r;
-        float hR = texture2D(u_texBump, uv + vec2(bStep.x, 0.0)).r;
-        float hD = texture2D(u_texBump, uv - vec2(0.0, bStep.y)).r;
-        float hU = texture2D(u_texBump, uv + vec2(0.0, bStep.y)).r;
-        vec3 bumpN = normalize(n + vec3((hL - hR) * 0.45, (hD - hU) * 0.45, 0.0));
-
-        float ndl = dot(bumpN, sunDir);
+        vec3 bumpN = normalize(n + vec3(detailGrad.x * 1.45, detailGrad.y * 1.45, 0.0));
         float smoothNdl = dot(n, sunDir);
-        float dayFactor = smoothstep(-0.10, 0.46, smoothNdl);
-        float twilight = smoothstep(-0.24, 0.08, smoothNdl) * (1.0 - smoothstep(0.08, 0.40, smoothNdl));
+        float bumpNdl = dot(bumpN, sunDir);
 
-        float lum = dot(nightCol, vec3(0.299, 0.587, 0.114));
-        float lightMask = smoothstep(0.14, 0.65, lum);
-        vec3 deepNightTerrain = nightCol * vec3(0.82, 0.95, 1.22) * 1.12;
-        vec3 crispCityGlow = pow(nightCol, vec3(0.92)) * vec3(1.32, 1.08, 0.78) * 1.55;
-        vec3 finalNight = mix(deepNightTerrain, crispCityGlow, lightMask);
-        finalNight *= (0.92 + 0.18 * clamp((hL - hR) * 3.0 + 0.5, 0.0, 1.0));
+        float seDiag = dot(p, normalize(vec2(0.74, 0.67)));
+        float seMask = 1.0 - smoothstep(0.14, 0.50, seDiag);
+        float diffuse = smoothstep(-0.08, 0.72, smoothNdl) * seMask;
 
-        float topoShade = clamp(0.75 + 0.45 * ndl, 0.25, 1.25);
-        vec3 finalDay = pow(dayCol, vec3(0.92)) * 1.18 * topoShade
-                      + vec3(0.90, 0.45, 0.22) * twilight * 0.22;
+        float grazingBoost = smoothstep(-0.05, 0.25, smoothNdl) * (1.0 - smoothstep(0.45, 0.90, smoothNdl));
+        float relief = clamp(1.0 + (bumpNdl - smoothNdl) * (1.1 + 0.9 * grazingBoost), 0.58, 1.36);
 
-        vec3 surface = mix(finalNight, finalDay, dayFactor);
+        vec3 sunWarmth = mix(vec3(0.82, 0.36, 0.20), vec3(1.04, 0.96, 0.88), smoothstep(0.05, 0.68, smoothNdl));
+        vec3 lit = albedo * sunWarmth * diffuse * relief * 1.12;
 
-        float fresnel = pow(1.0 - z, 3.8);
-        float rimSun = smoothstep(-0.45, 0.65, smoothNdl);
-        vec3 rimCol = mix(vec3(0.10, 0.26, 0.65), vec3(0.35, 0.75, 1.0), rimSun);
-        surface += rimCol * fresnel * (0.26 + 0.78 * rimSun);
+        float fresnel = pow(1.0 - z, 3.2);
+        float rimLight = smoothstep(0.05, 0.85, smoothNdl) * seMask;
+        lit += vec3(0.96, 0.78, 0.58) * fresnel * rimLight * 0.26;
 
-        gl_FragColor = vec4(surface, edgeAA);
+        vec3 finalCol = 1.0 - exp(-lit * 1.18);
+        gl_FragColor = vec4(finalCol, edgeAA);
       }
     `;
 
@@ -176,103 +204,87 @@ projectButtons.forEach((button) => {
       const uRot = gl.getUniformLocation(prog, 'u_rot');
       const uReady = gl.getUniformLocation(prog, 'u_ready');
 
-      let loadedCount = 0;
-      function loadTextureWithFallback(unit, urls, uniformName) {
-        const tex = gl.createTexture();
-        gl.activeTexture(gl.TEXTURE0 + unit);
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
-        gl.uniform1i(gl.getUniformLocation(prog, uniformName), unit);
+      let isReady = false;
+      const tex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+      gl.uniform1i(gl.getUniformLocation(prog, 'u_texMars'), 0);
 
-        let index = 0;
-        function tryNext() {
-          if (index >= urls.length) return;
-          const url = urls[index++];
-          const img = new Image();
-          if (/^https?:/i.test(url)) img.crossOrigin = 'anonymous';
-          img.onload = () => {
-            gl.activeTexture(gl.TEXTURE0 + unit);
-            gl.bindTexture(gl.TEXTURE_2D, tex);
-            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-            gl.generateMipmap(gl.TEXTURE_2D);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-            if (anisoExt && maxAniso > 1) {
-              gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, maxAniso));
-            }
-            loadedCount += 1;
-          };
-          img.onerror = tryNext;
-          img.src = url;
-        }
-        tryNext();
+      const fallbackUrls = [
+        '/app-ads-manager/2026-12-03/textures/mars-8k.jpg',
+        '/textures/mars-8k.jpg',
+        './textures/mars-8k.jpg',
+        'https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/marsmap1k.jpg'
+      ];
+
+      let urlIdx = 0;
+      function tryLoadMars() {
+        if (urlIdx >= fallbackUrls.length) return;
+        const url = fallbackUrls[urlIdx++];
+        const img = new Image();
+        if (/^https?:/i.test(url)) img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          let source = img;
+          const isPot = (v) => (v & (v - 1)) === 0;
+          if (img.width > maxTexSize || !isPot(img.width) || !isPot(img.height)) {
+            const targetW = Math.min(maxTexSize, 4096);
+            const down = document.createElement('canvas');
+            down.width = targetW;
+            down.height = Math.floor(targetW / 2);
+            down.getContext('2d').drawImage(img, 0, 0, down.width, down.height);
+            source = down;
+          }
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          if (anisoExt && maxAniso > 1) {
+            gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, maxAniso));
+          }
+          isReady = true;
+        };
+        img.onerror = tryLoadMars;
+        img.src = url;
       }
+      tryLoadMars();
 
-      loadTextureWithFallback(
-        0,
-        [
-          '/app-ads-manager/2026-12-03-earth/textures/earth-blue-marble.jpg',
-          '/textures/earth-blue-marble.jpg',
-          'https://unpkg.com/three-globe@2.31.1/example/img/earth-blue-marble.jpg'
-        ],
-        'u_texDay'
-      );
-      loadTextureWithFallback(
-        1,
-        [
-          '/app-ads-manager/2026-12-03-earth/textures/earth-night.jpg',
-          '/textures/earth-night.jpg',
-          'https://unpkg.com/three-globe@2.31.1/example/img/earth-night.jpg'
-        ],
-        'u_texNight'
-      );
-      loadTextureWithFallback(
-        2,
-        [
-          '/app-ads-manager/2026-12-03-earth/textures/earth-topology.png',
-          '/textures/earth-topology.png',
-          'https://unpkg.com/three-globe@2.31.1/example/img/earth-topology.png'
-        ],
-        'u_texBump'
-      );
-
-      let ew = 0;
-      let eh = 0;
-      resizeEarth = () => {
-        ew = window.innerWidth;
-        eh = window.innerHeight;
-        const edpr = Math.min(window.devicePixelRatio || 1, 3);
-        earthCanvas.width = Math.floor(ew * edpr);
-        earthCanvas.height = Math.floor(eh * edpr);
-        gl.viewport(0, 0, earthCanvas.width, earthCanvas.height);
+      let mw = 0;
+      let mh = 0;
+      resizeMars = () => {
+        mw = window.innerWidth;
+        mh = window.innerHeight;
+        const mdpr = Math.min(window.devicePixelRatio || 1, 3);
+        marsCanvas.width = Math.floor(mw * mdpr);
+        marsCanvas.height = Math.floor(mh * mdpr);
+        gl.viewport(0, 0, marsCanvas.width, marsCanvas.height);
       };
-      resizeEarth();
+      resizeMars();
 
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
       let rot = 0;
-
-      (function renderEarth() {
-        if (!reduceMotion) {
-          rot = (rot + 0.00005) % 1.0;
-        }
+      (function renderMars() {
+        if (!reduceMotion) rot = (rot + 0.00005) % 1.0;
 
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
 
-        const radius = Math.max(240, Math.min(540, Math.min(ew, eh) * 0.56));
-        gl.uniform2f(uRes, ew, eh);
-        gl.uniform2f(uCenter, ew * 0.78, eh * 0.55);
+        const radius = Math.max(240, Math.min(540, Math.min(mw, mh) * 0.56));
+        gl.uniform2f(uRes, mw, mh);
+        gl.uniform2f(uCenter, mw * 0.78, mh * 0.55);
         gl.uniform1f(uRadius, radius);
         gl.uniform1f(uRot, rot);
-        gl.uniform1f(uReady, loadedCount >= 3 ? 1.0 : 0.0);
+        gl.uniform1f(uReady, isReady ? 1.0 : 0.0);
 
         gl.drawArrays(gl.TRIANGLES, 0, 6);
-        requestAnimationFrame(renderEarth);
+        requestAnimationFrame(renderMars);
       })();
     }
   }
@@ -295,7 +307,7 @@ projectButtons.forEach((button) => {
     fxCanvas.width = Math.floor(width * dpr);
     fxCanvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    resizeEarth();
+    resizeMars();
   }
 
   function createParticle() {
@@ -330,26 +342,18 @@ projectButtons.forEach((button) => {
   }
 
   resizeAll();
-  for (let i = 0; i < PARTICLE_COUNT; i += 1) {
-    particles.push(createParticle());
-  }
+  for (let i = 0; i < PARTICLE_COUNT; i += 1) particles.push(createParticle());
 
   window.addEventListener('resize', resizeAll);
-  window.addEventListener('mousemove', (e) => {
-    mouse.x = e.clientX;
-    mouse.y = e.clientY;
-  });
-  window.addEventListener('mouseleave', () => {
-    mouse.x = -9999;
-    mouse.y = -9999;
-  });
+  window.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+  window.addEventListener('mouseleave', () => { mouse.x = -9999; mouse.y = -9999; });
 
   if (reduceMotion) return;
 
   let frame = 0;
   let nextRayFrame = 45;
 
-  function tickFx() {
+  (function tickFx() {
     frame += 1;
     ctx.clearRect(0, 0, width, height);
 
@@ -441,7 +445,6 @@ projectButtons.forEach((button) => {
     }
 
     requestAnimationFrame(tickFx);
-  }
-
-  requestAnimationFrame(tickFx);
+  })();
 })();
+
