@@ -1076,8 +1076,10 @@
             vec2 p = (fragPx - u_center) / u_radius;
             float dist = length(p);
 
-            // 太阳位于左后上方：形成深夜地球 + 左上边缘新月形黎明弧光
             vec3 sunDir = normalize(vec3(-0.76, 0.46, -0.44));
+            // 右下角约 30% 区域深空球面阴影遮罩
+            float seDiag = dot(p, normalize(vec2(0.75, 0.66)));
+            float seShadow = 1.0 - smoothstep(0.16, 0.46, seDiag);
 
             if (dist > 1.0) {
               float d = dist - 1.0;
@@ -1087,7 +1089,7 @@
               }
               vec3 edgeN = normalize(vec3(p.x, -p.y, 0.05));
               float sunRim = smoothstep(-0.45, 0.75, dot(edgeN, sunDir));
-              float glow = exp(-d * 10.5) * (0.10 + 0.58 * sunRim);
+              float glow = exp(-d * 10.5) * (0.08 + 0.58 * sunRim) * seShadow;
               vec3 haloCol = mix(vec3(0.07, 0.18, 0.48), vec3(0.32, 0.70, 1.0), sunRim);
               gl_FragColor = vec4(haloCol, clamp(glow, 0.0, 0.85));
               return;
@@ -1140,12 +1142,13 @@
                           + vec3(0.90, 0.45, 0.22) * twilight * 0.22;
 
             vec3 surface = mix(finalNight, finalDay, dayFactor);
+            // 右下角渐隐入深空暗影
+            surface *= (0.008 + 0.992 * seShadow);
 
-            // 极干净清透的边缘瑞利大气散射（不糊中心地表！）
             float fresnel = pow(1.0 - z, 3.8);
             float rimSun = smoothstep(-0.45, 0.65, smoothNdl);
             vec3 rimCol = mix(vec3(0.10, 0.26, 0.65), vec3(0.35, 0.75, 1.0), rimSun);
-            surface += rimCol * fresnel * (0.26 + 0.78 * rimSun);
+            surface += rimCol * fresnel * (0.24 + 0.78 * rimSun) * seShadow;
 
             gl_FragColor = vec4(surface, edgeAA);
           }
