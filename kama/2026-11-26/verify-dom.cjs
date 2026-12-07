@@ -41,15 +41,17 @@ async function run(){
  click('[data-action="claim"]');await wait();has('领取处理中');ok(!d.querySelector('[data-action="claim"]'),'处理中不允许重复领取');
  click('[data-action="wallet-fail"]');has('Wallet payment under review');click('[data-action="wallet-success"]');has('Credited');click('[data-action="wallet"]');has('Cash Super Rewards credit');ok(d.querySelector('[data-action="none"]').disabled);
  click('[data-role="admin"]');
- ok(d.querySelectorAll('.task-catalog-row').length===8,'已核对两个产品8条已有规则');
+ click('[data-role="admin"]');has('活动列表');has('参与与助力记录');has('发奖记录');has('活动效果统计');
+ click('[data-action="activity-add"]');ok(d.querySelectorAll('.task-catalog-row').length===8,'新增页展示已核对任务目录');
  change('#task-product','12');ok([...d.querySelectorAll('.task-catalog-row')].filter(x=>!x.hidden).length===3,'产品筛选');
  const query=d.querySelector('#task-query');query.value='usdt';query.dispatchEvent(new w.Event('input',{bubbles:true}));ok([...d.querySelectorAll('.task-catalog-row')].filter(x=>!x.hidden).length===1,'任务事件搜索');
- const task=d.querySelector('[name="tasks"][value="P12:usdt_task_success"]');task.checked=true;task.dispatchEvent(new w.Event('change',{bubbles:true}));has('已选择 3 项');
- query.value='not-found';query.dispatchEvent(new w.Event('input',{bubbles:true}));ok(!d.querySelector('#task-catalog-empty').hidden,'搜索无结果反馈');query.value='';query.dispatchEvent(new w.Event('input',{bubbles:true}));change('#task-product','all');ok(task.checked,'筛选不清除选择');
- const form=d.querySelector('#config-form');form.querySelector('[name="initial"]').value='99';form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));has('初始金额应不小于 0');ok(d.querySelector('[name="initial"]').value==='99','校验失败保留输入');
- d.querySelector('[name="initial"]').value='1';d.querySelector('[name="popupMinutes"]').value='15';d.querySelector('#config-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));has('配置已保存');
- d.querySelector('[name="activityEnabled"]').checked=false;d.querySelector('#config-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));has('配置已保存');ok(JSON.parse(w.sessionStorage.getItem('kama-cash-review-v3')).state.config.activityEnabled===false,'活动关闭状态写入会话');const disabledState=w.CashEngine.create();disabledState.config.activityEnabled=false;ok(!w.CashEngine.popup(disabledState),'关闭活动时引擎不触发弹窗');click('[data-role="sender"]');click('[data-scene="home"]');ok(!d.querySelector('.home-banner'),'关闭活动后隐藏悬浮入口');click('[data-action="reopen"]');ok(!d.querySelector('.popup-scene [role="dialog"]'),'关闭活动后不弹窗');click('[data-role="admin"]');click('[data-scene="config"]');ok(!d.querySelector('[name="activityEnabled"]').checked,'关闭状态保存并恢复');d.querySelector('[name="activityEnabled"]').checked=true;d.querySelector('#config-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));click('[data-role="sender"]');click('[data-scene="home"]');ok(d.querySelector('.home-banner'),'重新开启后恢复悬浮入口');
-  click('[data-role="admin"]');click('[data-scene="config"]');change('#admin-access','readonly');ok(d.querySelector('[name="target"]').matches(':disabled'),'只读配置禁用');ok(d.querySelector('#config-form button[type="submit"]').disabled);
+ const task=d.querySelector('[name="tasks"][value="P12:usdt_task_success"]');task.checked=true;task.dispatchEvent(new w.Event('change',{bubbles:true}));has('已选择 3 项');query.value='not-found';query.dispatchEvent(new w.Event('input',{bubbles:true}));ok(!d.querySelector('#task-catalog-empty').hidden,'搜索无结果反馈');query.value='';query.dispatchEvent(new w.Event('input',{bubbles:true}));change('#task-product','all');ok(task.checked,'筛选不清除选择');
+ const form=d.querySelector('#config-form');form.querySelector('[name="initial"]').value='99';form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));has('初始金额应不小于 0');ok(d.querySelector('[name="initial"]').value==='99','校验失败保留输入');form.querySelector('[name="initial"]').value='1';form.querySelector('[name="popupMinutes"]').value='15';form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));has('活动配置已保存');
+ const saved=JSON.parse(w.sessionStorage.getItem('kama-cash-review-v3'));ok(saved.operatorActivities[saved.state.operatorId].length===2,'新增活动进入当前运营商列表');const addedId=saved.currentActivityId;ok(d.querySelector('.activity-list-table'),'保存返回活动列表');ok(d.querySelectorAll('.activity-switch').length===2,'每条活动都有独立开关');ok(!d.querySelector('.activity-actions [data-action="activity-toggle"]'),'操作列没有重复启停按钮');
+ d.querySelector('.activity-switch[aria-checked="true"]').click();ok(d.querySelectorAll('.activity-switch[aria-checked="true"]').length===0,'关闭活动后无活动开启');click('[data-role="sender"]');click('[data-scene="home"]');ok(!d.querySelector('.home-banner'),'无开启活动时隐藏横幅');click('[data-action="reopen"]');ok(!d.querySelector('.popup-scene [role="dialog"]'),'无开启活动时不弹窗');
+ click('[data-role="admin"]');d.querySelector('.activity-switch[aria-checked="false"]').click();ok(d.querySelectorAll('.activity-switch[aria-checked="true"]').length===1,'可通过开关启用活动');d.querySelector('.activity-switch[aria-checked="false"]').click();ok(d.querySelectorAll('.activity-switch[aria-checked="true"]').length===1,'禁止同时开启同一运营商的第二活动');
+ const edit=d.querySelector('[data-action="activity-edit"][data-id="'+addedId+'"]');ok(edit,'列表提供编辑操作');edit.click();has('编辑活动配置');d.querySelector('[name="target"]').value='99';d.querySelector('#config-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));has('活动配置已保存');ok(d.querySelector('.activity-list-table').textContent.includes('₹99.00'),'编辑配置更新对应活动');
+ click('[data-role="sender"]');click('[data-scene="home"]');ok(d.querySelector('.home-banner'),'重新开启后恢复用户横幅');click('[data-role="admin"]');change('#admin-access','readonly');ok(d.querySelector('[data-action="activity-add"]').disabled,'只读角色不能新增');ok(d.querySelector('.activity-switch').disabled,'只读角色不能启停');ok(d.querySelector('[data-action="activity-edit"]').disabled,'只读角色不能编辑');
  for(const scene of ['records','rewards','stats']){click('[data-scene="'+scene+'"]');has(scene==='records'?'注册助力':scene==='rewards'?'已到账':'实际到账金额');}
  click('[data-action="new-cycle"]');has('第 2 期');click('[data-action="packet"]');click('[data-action="open"]');
  click('[data-role="helper"]');has('new friends');
@@ -59,14 +61,15 @@ async function run(){
  const prd=new JSDOM(fs.readFileSync(path.join(__dirname,'prd.html'),'utf8'),{runScripts:'outside-only',virtualConsole:vc});
  prd.window.eval(fs.readFileSync(path.join(__dirname,'rules.js'),'utf8'));
  const inline=[...prd.window.document.querySelectorAll('script:not([src])')].at(-1).textContent;prd.window.eval(inline);
- ok(prd.window.document.querySelectorAll('.doc-rule').length===35,'PRD 有完整规则');
+ ok(prd.window.document.querySelectorAll('.doc-rule').length===36,'PRD 有完整规则');
  for(const r of w.CASH_RULES){const el=prd.window.document.getElementById(r.id);ok(el&&el.textContent.includes(r.body),'PRD规则一致 '+r.id);}
  for(const html of ['index.html','prd.html']){const h=new JSDOM(fs.readFileSync(path.join(__dirname,html),'utf8'));for(const el of h.window.document.querySelectorAll('script[src],link[href]')){const rel=el.getAttribute('src')||el.getAttribute('href');ok(!/^https?:/.test(rel),'没有远程运行依赖');ok(fs.existsSync(path.join(__dirname,rel)),'本地引用存在 '+rel);}h.window.close();}
  assert.deepEqual(errors,[],'页面脚本无阻塞错误');
- console.log(JSON.stringify({result:'PASS',assertions:checks,domErrors:errors,verification:'隔离 DOM 执行与模拟点击；不代表浏览器视觉验收',flows:['35 条规则双向目标','首次首页弹窗与独立场景','邀请H5活动说明','H5手机号/OTP/密码注册及错误','注册后资格不计时','TG未入群/验群成功','TG与推广任务共用次数上限','同任务多次成功与重复回传','App安装登录弹本人红包','关闭弹窗不计时及打开才计时','下一位新好友归属于被邀请人','钱包超时与原单到账','后台配置校验及只读','新周期与弹窗频控','结束链接注册','PRD规则一致','本地资源完整']},null,2));
+ console.log(JSON.stringify({result:'PASS',assertions:checks,domErrors:errors,verification:'隔离 DOM 执行与模拟点击；不代表浏览器视觉验收',flows:['36 条规则双向目标','首次首页弹窗与独立场景','邀请H5活动说明','H5手机号/OTP/密码注册及错误','注册后资格不计时','TG未入群/验群成功','TG与推广任务共用次数上限','同任务多次成功与重复回传','App安装登录弹本人红包','关闭弹窗不计时及打开才计时','下一位新好友归属于被邀请人','钱包超时与原单到账','后台配置校验及只读','新周期与弹窗频控','结束链接注册','PRD规则一致','本地资源完整']},null,2));
  prd.window.close();w.close();
 }
 run().catch(error=>{console.error(error.stack);w.close();process.exitCode=1;});
+
 
 
 
