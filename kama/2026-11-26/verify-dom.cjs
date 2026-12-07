@@ -59,11 +59,11 @@ async function run(){
  const prd=new JSDOM(fs.readFileSync(path.join(__dirname,'prd.html'),'utf8'),{runScripts:'outside-only',virtualConsole:vc});
  prd.window.eval(fs.readFileSync(path.join(__dirname,'rules.js'),'utf8'));
  const inline=[...prd.window.document.querySelectorAll('script:not([src])')].at(-1).textContent;prd.window.eval(inline);
- ok(prd.window.document.querySelectorAll('.doc-rule').length===34,'PRD 有完整规则');
+ ok(prd.window.document.querySelectorAll('.doc-rule').length===35,'PRD 有完整规则');
  for(const r of w.CASH_RULES){const el=prd.window.document.getElementById(r.id);ok(el&&el.textContent.includes(r.body),'PRD规则一致 '+r.id);}
  for(const html of ['index.html','prd.html']){const h=new JSDOM(fs.readFileSync(path.join(__dirname,html),'utf8'));for(const el of h.window.document.querySelectorAll('script[src],link[href]')){const rel=el.getAttribute('src')||el.getAttribute('href');ok(!/^https?:/.test(rel),'没有远程运行依赖');ok(fs.existsSync(path.join(__dirname,rel)),'本地引用存在 '+rel);}h.window.close();}
  assert.deepEqual(errors,[],'页面脚本无阻塞错误');
- console.log(JSON.stringify({result:'PASS',assertions:checks,domErrors:errors,verification:'隔离 DOM 执行与模拟点击；不代表浏览器视觉验收',flows:['34 条规则双向目标','首次首页弹窗与独立场景','邀请H5活动说明','H5手机号/OTP/密码注册及错误','注册后资格不计时','TG未入群/验群成功','TG与推广任务共用次数上限','同任务多次成功与重复回传','App安装登录弹本人红包','关闭弹窗不计时及打开才计时','下一位新好友归属于被邀请人','钱包超时与原单到账','后台配置校验及只读','新周期与弹窗频控','结束链接注册','PRD规则一致','本地资源完整']},null,2));
+ console.log(JSON.stringify({result:'PASS',assertions:checks,domErrors:errors,verification:'隔离 DOM 执行与模拟点击；不代表浏览器视觉验收',flows:['35 条规则双向目标','首次首页弹窗与独立场景','邀请H5活动说明','H5手机号/OTP/密码注册及错误','注册后资格不计时','TG未入群/验群成功','TG与推广任务共用次数上限','同任务多次成功与重复回传','App安装登录弹本人红包','关闭弹窗不计时及打开才计时','下一位新好友归属于被邀请人','钱包超时与原单到账','后台配置校验及只读','新周期与弹窗频控','结束链接注册','PRD规则一致','本地资源完整']},null,2));
  prd.window.close();w.close();
 }
 run().catch(error=>{console.error(error.stack);w.close();process.exitCode=1;});
