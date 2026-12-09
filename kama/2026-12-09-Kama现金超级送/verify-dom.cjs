@@ -38,13 +38,16 @@ async function run(){
   ok(!d.querySelector('[data-scene="wallet"]'),'已移除独立的个人钱包页');
 
   click('[data-scene="home"]');
-  ok(d.querySelectorAll('[data-page-state]').length===2,'首页包含开启/关闭 2 个状态');
+  ok(d.querySelectorAll('[data-page-state]').length===3,'首页包含开启、关闭无旧红包、关闭但有旧红包 3 个状态');
   ok(d.querySelector('.home-banner'),'开启态展示 80px 横幅');
   assertPhoneEnglishOnly('sender/home/enabled');
   click('[data-page-state="disabled"]');
-  ok(!d.querySelector('.home-banner'),'关闭态隐藏横幅');
+  ok(!d.querySelector('.home-banner'),'关闭且无进行中红包时隐藏横幅');
   ok(!d.querySelector('#phone-screen .notice'),'关闭态不展示任何英文占位提示框');
   assertPhoneEnglishOnly('sender/home/disabled');
+  click('[data-page-state="closed_with_active"]');
+  ok(d.querySelector('.home-banner'),'活动关闭但有未终态旧红包时继续保留 80px 横幅');
+  assertPhoneEnglishOnly('sender/home/closed_with_active');
   click('[data-page-state="enabled"]');
 
   click('[data-scene="popup"]');
@@ -57,15 +60,18 @@ async function run(){
   }
 
   click('[data-scene="packet"]');
-  ok(d.querySelectorAll('[data-page-state]').length===7,'红包页移除未开包态，展示 7 个页面状态');
+  ok(d.querySelectorAll('[data-page-state]').length===6,'红包页合并 claiming 后展示 6 个真实页面状态');
   ok(!d.querySelector('[data-page-state="unopened"]'),'不存在未开包状态');
+  ok(!d.querySelector('[data-page-state="review"]'),'不单独拆分钱包待核对状态');
   click('[data-page-state="progress"]');
   has('Only');
-  for(const st of ['progress','ready','pending','paid','review','expired','claimExpired']){
+  for(const st of ['progress','ready','pending','paid','expired','claimExpired']){
     click('[data-page-state="'+st+'"]');
     ok(d.querySelector('[data-page-state="'+st+'"].active'),'红包页状态激活：'+st);
     assertPhoneEnglishOnly('sender/packet/'+st);
   }
+  click('[data-page-state="pending"]');
+  has('Refresh status');
   ok(!d.querySelector('#phone-screen').textContent.includes('remaining amount'),'红包页不含研发补差额口径');
   ok(!d.querySelector('#phone-screen').textContent.includes('another claim'),'红包页不含研发防重口径');
 

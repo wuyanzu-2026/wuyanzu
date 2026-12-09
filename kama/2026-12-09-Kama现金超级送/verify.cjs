@@ -73,5 +73,8 @@ for(const kind of ['old','previous','other']){const s=setup();E.friend(s,kind);o
 {
  const s=ready(),before=s.packet.progress,b=E.friend(s);ok(E.register(s).ok,'结束链接仍可注册');eq(s.packet.progress,before);ok(s.giftEntitlements[b.userId]);eq(E.packetFor(s,b.userId),null);ok(!E.register(s).ok,'重复注册不重复资格');
 }
-console.log(JSON.stringify({result:'PASS',assertions:count,coverage:['红包及既有规则','H5注册立即助力与资格分离','App登录/关闭不计时','App打开才计时及重复打开','TG机器人验群失败与成功','TG/推广任务共享次数上限','被邀请人自开红包与新邀请归属','首次弹窗与后续分钟频控','新旧周期','领取时限及原单核对','金额与配置校验']},null,2));
+{
+ const s=ready();ok(E.popup(s),'达标后首次强提醒弹出');ok(!E.popup(s),'达标后 24 小时内不重复弹出');E.advance(s,23);ok(!E.popup(s),'未满 24 小时仍不弹出');E.advance(s,1);ok(E.popup(s),'满 24 小时再次强提醒弹出');E.claim(s);ok(!E.popup(s),'申请领取后停止弹窗');
+}
+console.log(JSON.stringify({result:'PASS',assertions:count,coverage:['红包及既有规则','H5注册立即助力与资格分离','App登录/关闭不计时','App打开才计时及重复打开','TG机器人验群失败与成功','TG/推广任务共享次数上限','被邀请人自开红包与新邀请归属','首次弹窗与后续分钟频控','达标每24小时强提醒1次','新旧周期','领取时限及原单核对','金额与配置校验']},null,2));
 

@@ -45,19 +45,19 @@
   const PAGE_STATES={
     home:[
       {id:'enabled',label:'活动已开启（80px横幅）'},
-      {id:'disabled',label:'活动已关闭（隐藏入口）'}
+      {id:'disabled',label:'活动已关闭（无进行中红包，隐藏入口）'},
+      {id:'closed_with_active',label:'活动已关闭（有未终态旧红包，保留入口）'}
     ],
     popup:[
       {id:'first',label:'首次触发（未开包 / 登录后未计时）'},
       {id:'progress',label:'间隔触发（助力中）'},
-      {id:'ready',label:'达标待领取弹窗'}
+      {id:'ready',label:'达标待领取（每24小时强提醒1次）'}
     ],
     packet:[
       {id:'progress',label:'助力中'},
       {id:'ready',label:'提前达标待领取'},
-      {id:'pending',label:'领取处理中'},
+      {id:'pending',label:'领取处理中（claiming）'},
       {id:'paid',label:'钱包已到账'},
-      {id:'review',label:'钱包超时待核对'},
       {id:'expired',label:'助力截止失效'},
       {id:'claimExpired',label:'达标但领取过期'}
     ],
@@ -306,7 +306,16 @@
     activeStateId[scene]=stateId;
     sharePreview=false;modal=false;busy=false;h5Error='';recordDetail='';
     if(scene==='home'){
-      s.config.activityEnabled=(stateId==='enabled');
+      if(stateId==='enabled'){
+        resetCurrentActivityState();
+        s.config.activityEnabled=true;
+      }else if(stateId==='disabled'){
+        resetCurrentActivityState();
+        s.config.activityEnabled=false;
+      }else if(stateId==='closed_with_active'){
+        buildPacketState('progress');
+        s.config.activityEnabled=false;
+      }
       persistActivity();render();return;
     }
     if(scene==='popup'){
@@ -421,9 +430,14 @@
   function nativeTabs(){return '<div class="native-tabs">'+['⌂|HOME','▣|WALLET','♧|EARN','♙|MINE'].map((v,i)=>'<button type="button" '+(i===0?'data-action="home" class="current"':'disabled')+'><b>'+v.split('|')[0]+'</b>'+v.split('|')[1]+'</button>').join('')+'</div>';}
 
   /* === 01 发起人端（纯 C 端英文用户文案） === */
+  function hasActiveUnfinishedPacket(){
+    const st=E.status(s);
+    return ['progress','ready','pending','review'].includes(st);
+  }
+
   function renderHome(backgroundOnly=false){
-    const enabled=s.config.activityEnabled!==false;
-    return '<div class="home-screen"><div class="native-top"><span class="native-logo">Kamaai<small>KENDRA</small></span><span class="native-actions">♧ &nbsp; ◇</span></div><div class="native-home-content"'+(enabled?'':' data-rule="R-001"')+'><div class="existing-banner"><strong>Promote apps.<br>Grow your earnings.</strong><p>Promote apps and earn</p></div>'+(enabled?'<button type="button" class="home-banner" data-action="packet" data-rule="R-001" aria-label="Open Cash Super Rewards"><span class="banner-coin">₹</span><span class="banner-copy"><b>Cash Super Rewards</b><small>Invite friends · Earn cash rewards</small></span><span class="banner-cta">Explore&nbsp;›</span></button>':'')+'<div class="existing-actions"><button disabled>♜ &nbsp; Ranking List</button><button disabled>♧ &nbsp; Bounty Program</button></div><p class="native-section-title">Trending Tasks</p><button class="existing-task" disabled><b>U &nbsp; UMoney</b><span>Promoted tasks · View earnings</span></button><button class="existing-task" disabled><b>♧ &nbsp; All app work</b><span>Browse promoted apps</span></button></div>'+nativeTabs()+(modal&&!backgroundOnly?renderModal():'')+'</div>';
+    const showBanner=(s.config.activityEnabled!==false)||hasActiveUnfinishedPacket();
+    return '<div class="home-screen"><div class="native-top"><span class="native-logo">Kamaai<small>KENDRA</small></span><span class="native-actions">♧ &nbsp; ◇</span></div><div class="native-home-content"'+(showBanner?'':' data-rule="R-001"')+'><div class="existing-banner"><strong>Promote apps.<br>Grow your earnings.</strong><p>Promote apps and earn</p></div>'+(showBanner?'<button type="button" class="home-banner" data-action="packet" data-rule="R-001" aria-label="Open Cash Super Rewards"><span class="banner-coin">₹</span><span class="banner-copy"><b>Cash Super Rewards</b><small>Invite friends · Earn cash rewards</small></span><span class="banner-cta">Explore&nbsp;›</span></button>':'')+'<div class="existing-actions"><button disabled>♜ &nbsp; Ranking List</button><button disabled>♧ &nbsp; Bounty Program</button></div><p class="native-section-title">Trending Tasks</p><button class="existing-task" disabled><b>U &nbsp; UMoney</b><span>Promoted tasks · View earnings</span></button><button class="existing-task" disabled><b>♧ &nbsp; All app work</b><span>Browse promoted apps</span></button></div>'+nativeTabs()+(modal&&!backgroundOnly?renderModal():'')+'</div>';
   }
 
   function renderPopup(){
@@ -466,7 +480,7 @@
     }else if(st==='ready'){
       html+='<section class="card center"'+node('R-012')+'><div class="status-icon success">✓</div><h2>Goal reached! Claim now</h2><p class="small muted">'+money(cfg.target)+' will be added to your Wallet.</p><div class="deadline"'+node('R-004')+'>Claim within <strong>'+duration(p.claimEnd)+'</strong><br>Claim by '+date(p.claimEnd)+' IST '+mark('R-004')+'</div>'+btn(busy?'Submitting…':'Claim '+money(cfg.target)+' to Wallet','claim','primary gold',busy)+mark('R-012')+'</section>';
     }else if(['pending','review'].includes(st)){
-      html+='<section class="card center"'+node('R-012')+'><div class="status-icon">'+(st==='pending'?'◷':'…')+'</div><h2>'+(st==='pending'?'Claim processing':'Checking your payout')+'</h2><p class="small muted">'+(st==='pending'?'Your reward is on its way to your Wallet.':'Your payout is taking a bit longer. We are verifying your Wallet credit.')+'</p><div class="receipt-grid"><span>Claim ID</span><strong>'+esc(p.payout.id)+'</strong><span>Amount</span><strong>'+money(p.payout.amount)+'</strong><span>Requested</span><strong>'+date(p.payout.requestedAt,false)+'</strong></div>'+btn(st==='review'?'Refresh status':'Waiting for Wallet','query','secondary',busy)+mark('R-012')+'</section>';
+      html+='<section class="card center"'+node('R-012')+'><div class="status-icon">◷</div><h2>Claim processing</h2><p class="small muted">Your reward is on its way to your Wallet. Tap Refresh status if it takes longer than usual.</p><div class="receipt-grid"><span>Claim ID</span><strong>'+esc(p.payout.id)+'</strong><span>Amount</span><strong>'+money(p.payout.amount)+'</strong><span>Requested</span><strong>'+date(p.payout.requestedAt,false)+'</strong></div>'+btn('Refresh status','query','secondary',busy)+mark('R-012')+'</section>';
     }else if(st==='paid'){
       html+='<section class="card center"'+node('R-012')+'><div class="status-icon success">✓</div><h2>Reward credited</h2><p class="small muted">+'+money(cfg.target)+' has been added to your Wallet.</p><div class="receipt-grid"><span>Claim ID</span><strong>'+esc(p.payout.id)+'</strong><span>Wallet ref</span><strong>'+esc(p.payout.walletId)+'</strong><span>Credited</span><strong>'+date(p.payout.paidAt,false)+'</strong></div><div class="divider"></div>'+btn('Open Wallet','open-existing-wallet')+'<p class="tiny muted">You can check your balance and withdraw in Wallet.</p>'+mark('R-012')+'</section>';
     }else{
@@ -551,7 +565,8 @@
           return '<article class="unified-task-card"'+node('R-021')+'><div class="unified-task-top"><span class="task-app-icon">'+iconText+'</span><div class="unified-task-info"><h4>'+esc(title)+'</h4><p>'+esc(statusMsg)+'</p></div><span class="unified-task-reward">+'+money(cfg.taskAmount)+'</span></div><div class="unified-task-actions">'+singleBtn+'</div>'+mark('R-021')+'</article>';
         }
         const done=!!fr.noviceDone?.[item.taskId];
-        return '<article class="unified-task-card"><div class="unified-task-top"><span class="task-app-icon">'+iconText+'</span><div class="unified-task-info"><h4>'+esc(title)+'</h4><p>'+(done?'Completed! Help added to your friend’s reward.':'Finish this task to add +'+money(cfg.taskAmount)+' to your friend’s progress.')+'</p></div><span class="unified-task-reward">+'+money(cfg.taskAmount)+'</span></div><div class="unified-task-actions">'+btn(done?'Completed':cap?'Limit reached':'Complete task','novice-complete','primary',!e.ok||cap||done,'data-task="'+esc(item.taskId)+'"')+'</div></article>';
+        const hasExternalLink=!!nt?.link;
+        return '<article class="unified-task-card"><div class="unified-task-top"><span class="task-app-icon">'+iconText+'</span><div class="unified-task-info"><h4>'+esc(title)+'</h4><p>'+(done?'Completed! Help added to your friend’s reward.':hasExternalLink?'Complete this task to help your friend earn +'+money(cfg.taskAmount)+'.':'Complete this task in the Kamaai Kendra app to help your friend earn +'+money(cfg.taskAmount)+'.')+'</p></div><span class="unified-task-reward">+'+money(cfg.taskAmount)+'</span></div><div class="unified-task-actions">'+btn(done?'Completed':cap?'Limit reached':hasExternalLink?'Go':'Open App',hasExternalLink?'novice-complete':'install-app','primary',!e.ok||cap||done,'data-task="'+esc(item.taskId)+'"')+'</div></article>';
       }
       const pt=TH.findProductTask(item.taskId);
       const title=pt?.enTitle||(pt?('Complete a task on '+pt.product):'Complete featured task');
@@ -875,7 +890,7 @@
       case 'claim':delayed(()=>act(E.claim(s)));break;
       case 'query':toast('Checking payout status…');break;
       case 'copy-link':try{await navigator.clipboard.writeText(shareUrl());toast('Invite link copied.');}catch{toast('Invite link selected for copy.');}break;
-      case 'share-channel':toast('Opening '+button.dataset.channel+' to share your invite link…');break;
+      case 'share-channel':toast('Opening '+button.dataset.channel+' with invite message & link (auto-copies link or falls back to system share if not installed).');break;
       case 'close-share':navigate('sender','packet');break;
       case 'open-helper':ensureFriend();navigate('helper','h5Landing');break;
       case 'new-cycle':act(E.nextCycle(s));navigate('sender','home');break;
