@@ -1,8 +1,13 @@
 (function(){
   'use strict';
-  const E=window.CashEngine,R=window.CASH_RULES;
-  let s=E.create(),role='sender',scene='home',modal=false,sharePreview=false,tgOutcome='joined',selectedRule='R-001',busy=false,toastTimer,configError='',recordFilter='',recordType='all',adminAccess='operator',recordDetail='',h5Form={phone:'',otp:'',password:'',otpSent:false},h5Error='';
-  const $=(q)=>document.querySelector(q),esc=(v)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const E=window.CashEngine,R=window.CASH_RULES,TH=window.KAMA_TASK_HELPER;
+  let s=E.create(),role='sender',scene='home',modal=false,sharePreview=false,selectedRule='R-001',busy=false,toastTimer;
+  let configError='',recordFilter='',recordType='all',adminAccess='operator',recordDetail='';
+  let h5Form={phone:'',otp:'',password:'',otpSent:false},h5Error='';
+  let draftTaskRows=[],activeStateId={},emptyPreview={activities:false,records:false,rewards:false,stats:false};
+
+  const $=(q)=>document.querySelector(q);
+  const esc=(v)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money=(v)=>'₹'+(Number(v||0)/100).toFixed(2);
   const amountHtml=(v)=>'<small>₹</small>'+(Number(v||0)/100).toFixed(2);
   const date=(v,full=true)=>new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,...(full?{year:'numeric'}:{})}).format(new Date(v));
@@ -12,173 +17,979 @@
   const node=(id)=>' data-rule="'+id+'"';
   const btn=(label,action,cls='primary',disabled=false,extra='')=>'<button type="button" class="'+cls+'" data-action="'+action+'"'+(disabled?' disabled':'')+' '+extra+'>'+label+'</button>';
   const currentCfg=()=>s.packet?.config??s.config;
-  const stName={unopened:'待开红包',progress:'助力中',ready:'达标待领取',pending:'领取处理中',review:'钱包待核对',paid:'已到账',expired:'助力已失效',claimExpired:'领取已过期'};
-  const catalog=window.KAMA_TASK_CATALOG;
-  const taskNames=Object.fromEntries(catalog.map(t=>[t.key,t.product+' · '+t.name]));
-  let taskProduct='all',taskQuery='';
-  const titles={sender:{home:'首页入口',popup:'活动弹窗',personalPopup:'登录后本人红包弹窗',packet:'红包详情与领取',share:'邀请分享',wallet:'个人钱包与到账'},helper:{h5Landing:'H5 活动介绍',h5Register:'H5 注册',h5Tasks:'H5 任务助力',h5Install:'安装 App 查看本人红包',landing:'邀请链接状态',tasks:'助力任务（复用H5）'},admin:{activities:'活动列表',records:'参与与助力记录',rewards:'发奖记录',stats:'活动效果统计'}};
-  let cachedState=null;try{cachedState=JSON.parse(sessionStorage.getItem('kama-cash-review-v3')||'null');if(cachedState?.schema===3&&cachedState.state?.giftEntitlements){s=cachedState.state;role=cachedState.role;scene=cachedState.scene;modal=cachedState.modal;}}catch{}
+  const stName={unopened:'Ready to start',progress:'In progress',ready:'Goal reached',pending:'Processing',review:'Under review',paid:'Credited',expired:'Expired',claimExpired:'Claim expired'};
+  const stNameZh={unopened:'待开红包',progress:'助力中',ready:'达标待领取',pending:'领取处理中',review:'钱包待核对',paid:'已到账',expired:'助力已失效',claimExpired:'领取已过期'};
+
+  const titles={
+    sender:{
+      home:'首页入口',
+      popup:'活动弹窗',
+      packet:'红包详情与领取',
+      share:'邀请分享'
+    },
+    helper:{
+      h5Landing:'H5 活动介绍',
+      h5Register:'H5 注册',
+      h5Tasks:'H5 待做任务',
+      h5Install:'安装 App 查看本人红包'
+    },
+    admin:{
+      activities:'活动列表',
+      config:'活动配置（新增/编辑）',
+      records:'参与与助力记录',
+      rewards:'发奖记录',
+      stats:'活动效果统计'
+    }
+  };
+
+  const PAGE_STATES={
+    home:[
+      {id:'enabled',label:'活动已开启（80px横幅）'},
+      {id:'disabled',label:'活动已关闭（无进行中红包，隐藏入口）'},
+      {id:'closed_with_active',label:'活动已关闭（有未终态旧红包，保留入口）'}
+    ],
+    popup:[
+      {id:'first',label:'首次触发（未开包 / 登录后未计时）'},
+      {id:'progress',label:'间隔触发（助力中）'},
+      {id:'ready',label:'达标待领取（每24小时强提醒1次）'}
+    ],
+    packet:[
+      {id:'progress',label:'助力中'},
+      {id:'ready',label:'提前达标待领取'},
+      {id:'pending',label:'领取处理中（claiming）'},
+      {id:'paid',label:'钱包已到账'},
+      {id:'expired',label:'助力截止失效'},
+      {id:'claimExpired',label:'达标但领取过期'}
+    ],
+    share:[
+      {id:'active',label:'助力中分享浮层'},
+      {id:'ended',label:'红包已结束分享浮层'}
+    ],
+    h5Landing:[
+      {id:'normal',label:'正常邀请（新好友）'},
+      {id:'registered',label:'已注册好友回访'},
+      {id:'ended',label:'发起人红包已结束'},
+      {id:'ineligible',label:'老账号/跨周期提示'}
+    ],
+    h5Register:[
+      {id:'initial',label:'初始表单'},
+      {id:'otp_sent',label:'已发送验证码'},
+      {id:'duplicate',label:'手机号已注册提示'},
+      {id:'network_error',label:'注册服务异常'}
+    ],
+    h5Tasks:[
+      {id:'just_registered',label:'刚注册完成（待做任务）'},
+      {id:'tg_not_joined',label:'TG 验群：未入群'},
+      {id:'tg_service_error',label:'TG 验群：服务失败'},
+      {id:'product_pending',label:'任务待确认中'},
+      {id:'in_progress',label:'已完成部分任务'},
+      {id:'cap_reached',label:'助力次数已用完'}
+    ],
+    h5Install:[
+      {id:'eligible',label:'待安装登录（未计时）'},
+      {id:'opened',label:'已在 App 打开个人红包'}
+    ],
+    activities:[
+      {id:'normal',label:'正常列表（运营可编辑）'},
+      {id:'readonly',label:'只读权限（数据分析）'},
+      {id:'empty',label:'当前运营商空列表'}
+    ],
+    config:[
+      {id:'edit',label:'编辑活动（含新手+三方任务）'},
+      {id:'new',label:'新增活动（空白表单）'},
+      {id:'validation_error',label:'校验报错态（空任务/金额非法）'}
+    ],
+    records:[
+      {id:'with_data',label:'有参与与助力记录'},
+      {id:'empty',label:'空记录态'}
+    ],
+    rewards:[
+      {id:'with_data',label:'有领取单（含已到账）'},
+      {id:'empty',label:'空领取单态'}
+    ],
+    stats:[
+      {id:'with_data',label:'有效果统计数据'},
+      {id:'empty',label:'零数据态'}
+    ]
+  };
+
+  let cachedState=null;
+  try{
+    cachedState=JSON.parse(sessionStorage.getItem('kama-cash-review-v4-1')||'null');
+    if(cachedState?.schema===5&&cachedState.state?.giftEntitlements){
+      s=cachedState.state;role=cachedState.role;scene=cachedState.scene;modal=cachedState.modal;
+      if(!titles[role]?.[scene]){role='sender';scene='home';}
+    }
+  }catch{}
+
   const operators=[{id:'OP-A',name:'运营商 A（演示）'},{id:'OP-B',name:'运营商 B（演示）'}];
   let operatorActivities=cachedState?.operatorActivities||{},currentActivityIds=cachedState?.currentActivityIds||{},editingActivityId=null,creatingActivity=false;
-  function upgradeOperatorState(state,id){state.operatorId=id;for(const user of Object.values(state.users||{}))user.operatorId??=id;for(const fr of state.friends||[])fr.operatorId??=id;for(const packet of E.allPackets(state))packet.operatorId??=id;return state;}
+
+  function upgradeOperatorState(state,id){
+    state.operatorId=id;
+    E.normalizeConfigTasks(state.config);
+    for(const user of Object.values(state.users||{}))user.operatorId??=id;
+    for(const fr of state.friends||[])fr.operatorId??=id;
+    for(const packet of E.allPackets(state)){packet.operatorId??=id;if(packet.config)E.normalizeConfigTasks(packet.config);}
+    return state;
+  }
+
   upgradeOperatorState(s,s.operatorId||'OP-A');
-  for(const op of operators){let list=operatorActivities[op.id];if(!Array.isArray(list)||!list.length){const legacy=cachedState?.operatorStates?.[op.id]||(s.operatorId===op.id?s:E.create(op.id));list=[{id:op.id+'-ACT-001',name:legacy.config.name||'Cash Super Rewards',state:upgradeOperatorState(legacy,op.id)}];operatorActivities[op.id]=list;}else list.forEach(a=>{a.state=upgradeOperatorState(a.state,op.id);a.name=a.name||a.state.config.name;});if(!currentActivityIds[op.id]||!list.some(a=>a.id===currentActivityIds[op.id]))currentActivityIds[op.id]=list[0]?.id||null;}
+  for(const op of operators){
+    let list=operatorActivities[op.id];
+    if(!Array.isArray(list)||!list.length){
+      const legacy=s.operatorId===op.id?s:E.create(op.id);
+      list=[{id:op.id+'-ACT-001',name:legacy.config.name||'现金超级送 · 第一期',state:upgradeOperatorState(legacy,op.id)}];
+      operatorActivities[op.id]=list;
+    }else{
+      list.forEach(a=>{a.state=upgradeOperatorState(a.state,op.id);a.name=a.name||a.state.config.name;});
+    }
+    if(!currentActivityIds[op.id]||!list.some(a=>a.id===currentActivityIds[op.id]))currentActivityIds[op.id]=list[0]?.id||null;
+  }
   let currentActivityId=currentActivityIds[s.operatorId]||operatorActivities[s.operatorId]?.[0]?.id||null;
-  if(currentActivityId){const item=operatorActivities[s.operatorId].find(a=>a.id===currentActivityId);if(item)s=item.state;}else s=E.create(s.operatorId);
+  if(currentActivityId){
+    const item=operatorActivities[s.operatorId].find(a=>a.id===currentActivityId);
+    if(item)s=item.state;
+  }else{
+    s=E.create(s.operatorId);
+  }
+
   const operatorOptions=()=>operators.map(op=>'<option value="'+op.id+'" '+(op.id===s.operatorId?'selected':'')+'>'+op.name+'</option>').join('');
   const activityList=()=>operatorActivities[s.operatorId]||[];
   const selectedActivity=()=>activityList().find(a=>a.id===currentActivityId)||null;
   const f=()=>E.active(s);
-  function toast(message,error=false){const t=$('#toast');t.textContent=message;t.className='toast show'+(error?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),3800);}
+
+  function syncDraftRowsFromConfig(){
+    E.normalizeConfigTasks(s.config);
+    draftTaskRows=(s.config.taskItems||[]).map(item=>{
+      const copy=E.clone(item);
+      if(copy.type==='product'&&!copy.productId&&copy.taskId){
+        const pt=TH.findProductTask(copy.taskId);
+        if(pt){copy.productId=pt.productId;copy.event=pt.event;}
+      }
+      return copy;
+    });
+  }
+  syncDraftRowsFromConfig();
+
+  function toast(message,error=false){
+    const t=$('#toast');
+    t.textContent=message;
+    t.className='toast show'+(error?' error':'');
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(()=>t.classList.remove('show'),3800);
+  }
   function act(result){toast(result.message,!result.ok);render();return result;}
   function ensureFriend(){if(!f())E.friend(s);}
   const persistActivity=()=>{const item=selectedActivity();if(item){item.state=s;item.name=s.config.name;}currentActivityIds[s.operatorId]=currentActivityId;};
-  function selectActivity(id,target='activities'){persistActivity();const item=activityList().find(a=>a.id===id);if(item){currentActivityId=id;s=item.state;}else{currentActivityId=null;s=E.create(s.operatorId);s.config.activityEnabled=false;}editingActivityId=target==='config'?id:null;creatingActivity=false;scene=target;modal=false;render();}
-  function switchOperator(id){if(id===s.operatorId)return;persistActivity();const items=operatorActivities[id]||[];const activeItem=items.find(a=>a.state.config.activityEnabled);currentActivityId=role==='admin'?(currentActivityIds[id]||items[0]?.id||null):(activeItem?.id||currentActivityIds[id]||items[0]?.id||null);if(currentActivityId)s=items.find(a=>a.id===currentActivityId)?.state||E.create(id);else{s=E.create(id);s.config.activityEnabled=false;}modal=false;sharePreview=false;busy=false;configError='';recordFilter='';recordType='all';recordDetail='';h5Error='';h5Form={phone:'',otp:'',password:'',otpSent:false};scene=role==='admin'?'activities':'home';editingActivityId=null;creatingActivity=false;render();}
+
+  function selectActivity(id,target='activities'){
+    persistActivity();
+    const item=activityList().find(a=>a.id===id);
+    if(item){currentActivityId=id;s=item.state;}
+    else{currentActivityId=null;s=E.create(s.operatorId);s.config.activityEnabled=false;}
+    editingActivityId=target==='config'?id:null;
+    creatingActivity=false;
+    if(target==='config'){syncDraftRowsFromConfig();configError='';activeStateId.config='edit';}
+    scene=target;modal=false;render();
+  }
+
+  function switchOperator(id){
+    if(id===s.operatorId)return;
+    persistActivity();
+    const items=operatorActivities[id]||[];
+    const activeItem=items.find(a=>a.state.config.activityEnabled);
+    currentActivityId=role==='admin'?(currentActivityIds[id]||items[0]?.id||null):(activeItem?.id||currentActivityIds[id]||items[0]?.id||null);
+    if(currentActivityId)s=items.find(a=>a.id===currentActivityId)?.state||E.create(id);
+    else{s=E.create(id);s.config.activityEnabled=false;}
+    modal=false;sharePreview=false;busy=false;configError='';recordFilter='';recordType='all';recordDetail='';
+    h5Error='';h5Form={phone:'',otp:'',password:'',otpSent:false};
+    scene=role==='admin'?'activities':'home';
+    editingActivityId=null;creatingActivity=false;
+    syncDraftRowsFromConfig();
+    render();
+  }
+
   function nextActivityId(){return s.operatorId+'-ACT-'+String(Date.now()).slice(-6)+'-'+Math.floor(Math.random()*1000);}
-  function activityHasRecords(item){const st=item.state;return st.events.length>0||st.orders.length>0||E.allPackets(st).length>0||st.friends.some(f=>f.registered||f.registrationUsed||f.taskCount>0||f.tgHelped);}
-  function createActivity(){persistActivity();const state=E.create(s.operatorId);state.now=s.now;state.config.name='Cash Super Rewards';state.config.activityEnabled=false;const item={id:nextActivityId(),name:state.config.name,state};operatorActivities[s.operatorId].push(item);currentActivityId=item.id;currentActivityIds[s.operatorId]=item.id;s=state;editingActivityId=item.id;creatingActivity=true;configError='';scene='config';render();}
-  function deleteActivity(id){const item=activityList().find(a=>a.id===id);if(!item)return;if(activityHasRecords(item)){toast('已有参与、助力或发奖记录，不能删除该活动。',true);return;}if(!window.confirm('确定删除活动“'+item.name+'”？此操作不可撤销。'))return;operatorActivities[s.operatorId]=activityList().filter(a=>a.id!==id);if(id===currentActivityId){currentActivityId=activityList()[0]?.id||null;currentActivityIds[s.operatorId]=currentActivityId;if(currentActivityId)s=selectedActivity()?.state;else{s=E.create(s.operatorId);s.config.activityEnabled=false;}}scene='activities';editingActivityId=null;persistActivity();render();toast('活动已删除。');}
+  function activityHasRecords(item){const st=item.state;return st.events.length>0||st.orders.length>0||E.allPackets(st).length>0||st.friends.some(fr=>fr.registered||fr.registrationUsed||fr.taskCount>0||fr.tgHelped);}
+
+  function createActivity(){
+    persistActivity();
+    const state=E.create(s.operatorId);
+    state.now=s.now;
+    state.config.name='现金超级送 · 新活动';
+    state.config.activityEnabled=false;
+    state.config.taskItems=[];
+    E.normalizeConfigTasks(state.config);
+    const item={id:nextActivityId(),name:state.config.name,state};
+    operatorActivities[s.operatorId].push(item);
+    currentActivityId=item.id;currentActivityIds[s.operatorId]=item.id;
+    s=state;editingActivityId=item.id;creatingActivity=true;configError='';
+    draftTaskRows=[{type:'novice',taskId:''}];
+    scene='config';activeStateId.config='new';
+    render();
+  }
+
+  function deleteActivity(id){
+    const item=activityList().find(a=>a.id===id);
+    if(!item)return;
+    if(activityHasRecords(item)){toast('已有参与、助力或发奖记录，不能删除该活动。',true);return;}
+    if(!window.confirm('确定删除活动“'+item.name+'”？此操作不可撤销。'))return;
+    operatorActivities[s.operatorId]=activityList().filter(a=>a.id!==id);
+    if(id===currentActivityId){
+      currentActivityId=activityList()[0]?.id||null;
+      currentActivityIds[s.operatorId]=currentActivityId;
+      if(currentActivityId)s=selectedActivity()?.state;
+      else{s=E.create(s.operatorId);s.config.activityEnabled=false;}
+    }
+    scene='activities';editingActivityId=null;persistActivity();render();toast('活动已删除。');
+  }
+
+  function resetCurrentActivityState(){
+    const savedCfg=E.clone(s.config);
+    s=E.create(s.operatorId);
+    s.config=savedCfg;
+    s.config.activityEnabled=true;
+    E.normalizeConfigTasks(s.config);
+    const activeItem=selectedActivity();
+    if(activeItem)activeItem.state=s;
+    else{
+      const item={id:nextActivityId(),name:s.config.name,state:s};
+      operatorActivities[s.operatorId].push(item);
+      currentActivityId=item.id;currentActivityIds[s.operatorId]=item.id;
+    }
+  }
+
+  function buildPacketState(targetState){
+    resetCurrentActivityState();
+    if(targetState==='unopened')return;
+    E.open(s);
+    if(targetState==='expired'){E.advance(s,s.config.helpHours);return;}
+    const fr=E.friend(s);
+    E.register(s);
+    const productKey=s.config.tasks[0];
+    if(targetState==='progress'){
+      if(s.config.tgTaskEnabled)E.telegramVerify(s,'joined');
+      else if(productKey){const o=E.submit(s,productKey).order;if(o)E.callback(s,o.id,true);}
+      return;
+    }
+    if(s.config.tgTaskEnabled)E.telegramVerify(s,'joined');
+    if(productKey){
+      while(E.status(s)==='progress'&&fr.taskCount<s.config.taskCap){
+        const r=E.submit(s,productKey);
+        if(!r.ok)break;
+        E.callback(s,r.order.id,true);
+      }
+    }
+    let guard=0;
+    while(E.status(s)==='progress'&&guard<10){
+      E.friend(s);E.register(s);guard++;
+    }
+    s.activeFriend=fr.id;
+    if(['pending','paid','review'].includes(targetState))E.claim(s);
+    if(targetState==='paid')E.settle(s,true);
+    if(targetState==='review')E.settle(s,false);
+    if(targetState==='claimExpired')E.advance(s,s.config.helpHours+s.config.claimHours);
+  }
+
+  function ensureRegisteredFriendForTasks(){
+    const fr=f();
+    if(fr&&fr.registered&&E.sponsorPacket(s,fr))return fr;
+    buildPacketState('unopened');
+    E.open(s);
+    const nf=E.friend(s,'new');
+    E.register(s);
+    return nf;
+  }
+
+  function applyPageState(stateId){
+    activeStateId[scene]=stateId;
+    sharePreview=false;modal=false;busy=false;h5Error='';recordDetail='';
+    if(scene==='home'){
+      if(stateId==='enabled'){
+        resetCurrentActivityState();
+        s.config.activityEnabled=true;
+      }else if(stateId==='disabled'){
+        resetCurrentActivityState();
+        s.config.activityEnabled=false;
+      }else if(stateId==='closed_with_active'){
+        buildPacketState('progress');
+        s.config.activityEnabled=false;
+      }
+      persistActivity();render();return;
+    }
+    if(scene==='popup'){
+      buildPacketState(stateId==='first'?'unopened':stateId);
+      s.config.activityEnabled=true;modal=true;
+      render();return;
+    }
+    if(scene==='packet'){
+      buildPacketState(stateId);
+      render();return;
+    }
+    if(scene==='share'){
+      buildPacketState(stateId==='ended'?'ready':'progress');
+      render();return;
+    }
+    if(scene==='h5Landing'){
+      buildPacketState(stateId==='ended'?'ready':'progress');
+      if(stateId==='normal')E.friend(s,'new');
+      else if(stateId==='registered'){const fr=E.friend(s,'new');E.register(s);s.activeFriend=fr.id;}
+      else if(stateId==='ended')E.friend(s,'new');
+      else if(stateId==='ineligible')E.friend(s,'old');
+      render();return;
+    }
+    if(scene==='h5Register'){
+      buildPacketState('progress');
+      E.friend(s,'new');
+      h5Form={phone:stateId==='initial'?'':'9876543210',otp:stateId==='initial'?'':'123456',password:stateId==='initial'?'':'Kama@2026',otpSent:stateId==='otp_sent'};
+      h5Error=stateId==='duplicate'?'This mobile number is already registered. Please sign in to your account.':stateId==='network_error'?'Unable to complete sign-up right now. Please try again.':'';
+      render();return;
+    }
+    if(scene==='h5Tasks'){
+      buildPacketState('unopened');
+      E.open(s);
+      const fr=E.friend(s,'new');
+      E.register(s);
+      const prodKey=s.config.tasks[0];
+      if(stateId==='tg_not_joined'){E.telegramVerify(s,'not_joined');}
+      else if(stateId==='tg_service_error'){E.telegramVerify(s,'service_error');}
+      else if(stateId==='product_pending'){if(prodKey)E.submit(s,prodKey);}
+      else if(stateId==='in_progress'){
+        if(s.config.tgTaskEnabled)E.telegramVerify(s,'joined');
+        else if(prodKey){const o=E.submit(s,prodKey).order;if(o)E.callback(s,o.id,true);}
+      }else if(stateId==='cap_reached'){
+        if(s.config.tgTaskEnabled)E.telegramVerify(s,'joined');
+        if(prodKey){
+          while(fr.taskCount<s.config.taskCap){
+            const r=E.submit(s,prodKey);if(!r.ok)break;E.callback(s,r.order.id,true);
+          }
+        }
+      }
+      render();return;
+    }
+    if(scene==='h5Install'){
+      buildPacketState('unopened');E.open(s);
+      const b=E.friend(s,'new');
+      E.register(s);
+      if(stateId==='opened'){E.openOwn(s,b);E.sync(s,'A');}
+      render();return;
+    }
+    if(scene==='activities'){
+      emptyPreview.activities=(stateId==='empty');
+      adminAccess=(stateId==='readonly'?'readonly':'operator');
+      render();return;
+    }
+    if(scene==='config'){
+      adminAccess='operator';
+      if(stateId==='new'){
+        creatingActivity=true;
+        draftTaskRows=[{type:'novice',taskId:''}];
+        configError='';
+      }else if(stateId==='validation_error'){
+        creatingActivity=false;
+        draftTaskRows=[];
+        configError='请至少添加 1 条指定推广任务。';
+      }else{
+        creatingActivity=false;
+        syncDraftRowsFromConfig();
+        configError='';
+      }
+      render();return;
+    }
+    if(['records','rewards','stats'].includes(scene)){
+      emptyPreview[scene]=(stateId==='empty');
+      if(stateId==='with_data'&&!E.allPackets(s).some(p=>p.payout)){
+        buildPacketState('paid');
+      }
+      render();return;
+    }
+  }
+
+  function detectActiveState(){
+    if(activeStateId[scene]&&PAGE_STATES[scene]?.some(x=>x.id===activeStateId[scene]))return activeStateId[scene];
+    if(scene==='home')return s.config.activityEnabled===false?'disabled':'enabled';
+    if(scene==='packet')return E.status(s);
+    if(scene==='activities')return emptyPreview.activities?'empty':adminAccess==='readonly'?'readonly':'normal';
+    if(scene==='config')return configError?'validation_error':creatingActivity?'new':'edit';
+    return PAGE_STATES[scene]?.[0]?.id||'';
+  }
+
+  function renderStateBar(){
+    const list=PAGE_STATES[scene]||[];
+    const bar=$('#state-bar');
+    if(!bar)return;
+    if(!list.length){bar.hidden=true;bar.innerHTML='';return;}
+    bar.hidden=false;
+    const current=detectActiveState();
+    bar.innerHTML='<span class="state-bar-label">页面状态 <span class="state-bar-count">'+list.length+'</span></span><div class="state-chips" role="group" aria-label="切换页面状态">'+list.map(st=>'<button type="button" class="state-chip'+(current===st.id?' active':'')+'" data-page-state="'+st.id+'" aria-pressed="'+String(current===st.id)+'">'+esc(st.label)+'</button>').join('')+'</div>';
+  }
+
   function productHeader(title,id,back=true){return '<div class="product-header"><div class="header-left">'+(back?btn('‹','back','back',false,'aria-label="Back"'):'')+'<h2>'+esc(title)+'</h2></div>'+(id?mark(id):'')+'</div>';}
-  function phone(content,home=false){return '<div class="phone"><div class="phone-status"><span>'+new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'}).format(s.now)+'</span><span>▮▮▮ &nbsp; ◔ &nbsp; ▰</span></div><div class="phone-screen" id="phone-screen">'+content+'</div><div class="phone-bottom"></div></div>';}
+  function phone(content){return '<div class="phone"><div class="phone-status"><span>'+new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'}).format(s.now)+'</span><span>▮▮▮ &nbsp; ◔ &nbsp; ▰</span></div><div class="phone-screen" id="phone-screen">'+content+'</div><div class="phone-bottom"></div></div>';}
   function nativeTabs(){return '<div class="native-tabs">'+['⌂|HOME','▣|WALLET','♧|EARN','♙|MINE'].map((v,i)=>'<button type="button" '+(i===0?'data-action="home" class="current"':'disabled')+'><b>'+v.split('|')[0]+'</b>'+v.split('|')[1]+'</button>').join('')+'</div>';}
-  function renderHome(backgroundOnly=false){return '<div class="home-screen"><div class="native-top"><span class="native-logo">Kamaai<small>KENDRA</small></span><span class="native-actions">♧ &nbsp; ◇</span></div><div class="native-home-content"><div class="existing-banner"><strong>Promote apps.<br>Grow your earnings.</strong><p>Promote apps and earn</p></div>'+(s.config.activityEnabled!==false?'<button type="button" class="home-banner" data-action="packet" data-rule="R-001" aria-label="Open Cash Super Rewards"><span class="banner-coin">₹</span><span class="banner-copy"><b>Cash Super Rewards</b><small>Invite friends · Earn cash rewards</small></span><span class="banner-cta">Explore&nbsp;›</span></button>':'')+'<div class="existing-actions"><button disabled>♜ &nbsp; Ranking List</button><button disabled>♧ &nbsp; Bounty Program</button></div><p class="native-section-title">Trending Tasks</p><button class="existing-task" disabled><b>U &nbsp; UMoney</b><span>Promoted tasks · View earnings</span></button><button class="existing-task" disabled><b>♧ &nbsp; All app work</b><span>Browse promoted apps</span></button></div>'+nativeTabs()+(modal&&!backgroundOnly?renderModal():'')+'</div>';}
-  function renderPopup(){return '<div class="popup-scene"><div class="popup-home-background" aria-hidden="true" inert>'+renderHome(true)+'</div>'+(modal?renderModal():'<section class="popup-empty" data-rule="R-002"><div class="status-icon">◷</div><h2>Cash Super Rewards</h2><p>'+(s.config.activityEnabled===false?'This activity is currently unavailable.':'No popup this time. The display interval may not have passed, or this gift may already be claimed or expired.')+'</p>'+mark('R-002')+btn('Back to Home','home','secondary')+'</section>')+'</div>';}
-  function renderModal(){const st=E.status(s);return '<div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gift-modal-title"><div class="gift-modal" data-rule="R-002"><button class="close-modal" data-action="close-modal" aria-label="Close activity popup">×</button><div class="reward-coin" aria-hidden="true"></div><p class="product-label">KAMA · CASH REWARDS</p><h2 id="gift-modal-title">'+(st==='unopened'?'Your cash gift is ready':st==='ready'?'Gift goal reached. Claim now':stName[st])+'</h2><p>'+(st==='unopened'?'Open your gift to see your starting progress. Invite new friends to reach the goal.':st==='progress'?'Only '+money(s.packet.config.target-s.packet.progress)+' to go. Invite more friends.':'Open your gift to view its latest status.')+'</p>'+btn(st==='unopened'?'Open my gift':'View my gift','modal-open','primary gold')+'<p class="tiny" style="margin-bottom:0">Progress is credited to your Kama Wallet after you reach the goal and claim.</p>'+mark('R-002')+'</div></div>';}
-  function helpHistory(){const p=s.packet;return '<section class="card"'+node('R-005')+'><div class="row"><h3 style="margin:0">助力记录 '+tag('修改')+'</h3>'+mark('R-005')+'</div>'+(!p?.helps.length?'<div class="empty"><span class="empty-symbol">♧</span>还没有助力记录<br><span class="tiny">邀请新好友，开始攒现金</span></div>':p.helps.map(h=>'<div class="list-item"><span class="avatar">'+esc(h.friend.slice(-2))+'</span><div class="detail"><b>'+esc(h.name)+' <span class="pill">'+(h.kind==='registration'?'注册助力':'任务助力')+'</span></b><p>'+date(h.at,false)+' · '+esc(h.ref)+'</p></div><span class="amount">+'+money(h.amount)+'</span></div>').join(''))+'</section>';}
-  function claimExplanation(){return '<section class="card" data-rule="R-012"><div class="row"><h3 style="margin:0">领取说明</h3>'+mark('R-012')+'</div><p class="small muted">攒满后可立即领取完整目标金额至个人钱包。领取截止为助力结束后 '+currentCfg().claimHours+' 小时；处理中不得重复领取。</p></section>';}
-  function rulesSummary(){return '<details class="card rule-copy" data-rule="R-004"><summary>活动规则 '+mark('R-004')+'</summary><ol><li>本期每个账号只有一个红包，初始进度不等于钱包余额。</li><li>邀请本期新好友注册自动增加进度；指定任务有效成功后可再次助力，次数由活动配置决定。</li><li>开包后 '+currentCfg().helpHours+' 小时内攒满，提前达标可立即领取；领取截止为助力期结束后 '+currentCfg().claimHours+' 小时。</li><li>未达标、未按期领取则失效；截止后的任务成功回传不计入助力。</li><li>领取进入个人钱包，提现沿用现有规则。</li></ol></details>';}
-  function renderPacket(){const p=s.packet,st=E.status(s),cfg=currentCfg();let html=productHeader((s.users[s.account]?.name||'我')+' · 现金奖励','R-003')+'<div class="screen-content">';
-    if(!p)return html+'<section class="gift-hero"'+node('R-003')+'><span class="product-label">YOUR CASH REWARDS</span><div class="reward-coin" aria-hidden="true"></div><h2 style="font-size:23px;color:#f7dfb0">邀请新好友，领取现金</h2><p class="hero-caption">本期领取目标</p><div class="money">'+amountHtml(cfg.target)+'</div>'+mark('R-003')+'</section><div class="notice">开包获得初始进度 '+money(cfg.initial)+'。攒满 '+money(cfg.target)+' 后可领取到个人钱包。</div>'+btn(E.admitted(s)?'开红包，开始攒现金':'本期暂未开放','open','primary gold',!E.admitted(s))+'<div class="how-grid"><div><b>新好友注册</b><p>自动计入一次</p><strong>+'+money(cfg.registration)+'</strong></div><div><b>指定任务成功</b><p>每位好友最多 '+cfg.taskCap+' 次</p><strong>+'+money(cfg.taskAmount)+'</strong></div></div><div'+node('R-004')+'>'+rulesSummary()+'</div>'+helpHistory()+claimExplanation()+'</div>';
-    const hero='<section class="gift-hero"'+node('R-003')+'><div class="row"><span class="product-label">MY CASH REWARDS</span><span class="pill" style="background:#ffffff14;color:#dec9f0">'+stName[st]+'</span></div><div class="reward-coin reward-coin-small" aria-hidden="true"></div><p class="hero-caption">红包已攒 '+mark('R-003')+'</p><div class="money">'+amountHtml(p.progress)+'</div><div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="'+cfg.target/100+'" aria-valuenow="'+p.progress/100+'" aria-label="红包进度"><span style="width:'+p.progress/cfg.target*100+'%"></span></div><div class="hero-progress-label"><span>初始 '+money(cfg.initial)+'</span><span>目标 '+money(cfg.target)+'</span></div></section>';
+
+  /* === 01 发起人端（纯 C 端英文用户文案） === */
+  function hasActiveUnfinishedPacket(){
+    const st=E.status(s);
+    return ['progress','ready','pending','review'].includes(st);
+  }
+
+  function renderHome(backgroundOnly=false){
+    const showBanner=(s.config.activityEnabled!==false)||hasActiveUnfinishedPacket();
+    return '<div class="home-screen"><div class="native-top"><span class="native-logo">Kamaai<small>KENDRA</small></span><span class="native-actions">♧ &nbsp; ◇</span></div><div class="native-home-content"'+(showBanner?'':' data-rule="R-001"')+'><div class="existing-banner"><strong>Promote apps.<br>Grow your earnings.</strong><p>Promote apps and earn</p></div>'+(showBanner?'<button type="button" class="home-banner" data-action="packet" data-rule="R-001" aria-label="Open Cash Super Rewards"><span class="banner-coin">₹</span><span class="banner-copy"><b>Cash Super Rewards</b><small>Invite friends · Earn cash rewards</small></span><span class="banner-cta">Explore&nbsp;›</span></button>':'')+'<div class="existing-actions"><button disabled>♜ &nbsp; Ranking List</button><button disabled>♧ &nbsp; Bounty Program</button></div><p class="native-section-title">Trending Tasks</p><button class="existing-task" disabled><b>U &nbsp; UMoney</b><span>Promoted tasks · View earnings</span></button><button class="existing-task" disabled><b>♧ &nbsp; All app work</b><span>Browse promoted apps</span></button></div>'+nativeTabs()+(modal&&!backgroundOnly?renderModal():'')+'</div>';
+  }
+
+  function renderPopup(){
+    return '<div class="popup-scene"><div class="popup-home-background" aria-hidden="true" inert>'+renderHome(true)+'</div>'+renderModal()+'</div>';
+  }
+
+  function renderModal(){
+    const st=E.status(s),cfg=currentCfg();
+    return '<div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gift-modal-title"><div class="gift-modal" data-rule="R-002"><button class="close-modal" data-action="close-modal" aria-label="Close activity popup">×</button><div class="reward-coin" aria-hidden="true"></div><p class="product-label">CASH SUPER REWARDS</p><h2 id="gift-modal-title">'+(st==='unopened'?'You have a '+money(cfg.target)+' cash reward!':st==='ready'?'Goal reached! Claim now':stName[st])+'</h2><p>'+(st==='unopened'?'Activate now to get '+money(cfg.initial)+' starting progress and start your countdown.':st==='progress'?'Only '+money(s.packet.config.target-s.packet.progress)+' left to claim '+money(s.packet.config.target)+'. Invite more friends!':'Tap below to view your reward and claim to your Wallet.')+'</p>'+btn(st==='unopened'?'Activate my reward':'View my reward','modal-open','primary gold')+(st==='unopened'?'<div data-rule="R-031" style="margin-top:10px">'+mark('R-031')+' '+mark('R-002')+'</div>':'<p class="tiny" style="margin-bottom:0" data-rule="R-031">Claimed rewards go directly to your Wallet.'+mark('R-031')+'</p>'+mark('R-002'))+'</div></div>';
+  }
+
+  function helpHistory(){
+    const p=s.packet;
+    return '<section class="card"'+node('R-005')+'><div class="row"><h3 style="margin:0">Help history</h3>'+mark('R-005')+'</div>'+(!p?.helps.length?'<div class="empty"><span class="empty-symbol">♧</span>No help yet<br><span class="tiny">Invite friends to start earning</span></div>':p.helps.map(h=>'<div class="list-item"><span class="avatar">'+esc(h.friend.slice(-2))+'</span><div class="detail"><b>Friend '+esc(h.friend)+' <span class="pill">'+(h.kind==='registration'?'Sign-up':'Task')+'</span></b><p>'+date(h.at,false)+'</p></div><span class="amount">+'+money(h.amount)+'</span></div>').join(''))+'</section>';
+  }
+
+  function claimExplanation(){
+    return '<section class="card" data-rule="R-013"><div class="row"><h3 style="margin:0">How to claim</h3>'+mark('R-013')+'</div><p class="small muted">Once you reach '+money(currentCfg().target)+', tap Claim to receive the cash in your Wallet within '+currentCfg().claimHours+' hours. Withdrawals follow standard Wallet rules.</p></section>';
+  }
+
+  function rulesSummary(){
+    return '<details class="card rule-copy" data-rule="R-004"><summary>Promotion rules '+mark('R-004')+'</summary><ol><li>Activate your cash reward and reach '+money(currentCfg().target)+' within '+currentCfg().helpHours+' hours to unlock your payout.</li><li>Invite new friends to sign up via your link and earn +'+money(currentCfg().registration)+' when they join.</li><li>Earn an extra +'+money(currentCfg().taskAmount)+' each time your friend completes a featured task (up to '+currentCfg().taskCap+' times per friend).</li><li>Reach the goal to claim immediately. Rewards are credited to your Wallet, where standard withdrawal terms apply.</li></ol></details>';
+  }
+
+  function ensurePacketOpened(){
+    if(s.packet)return s.packet;
+    const fr=s.friends.find(x=>x.userId===s.account);
+    if(fr)E.openOwn(s,fr);
+    else E.open(s,s.account);
+    return s.packet;
+  }
+
+  function renderPacket(){
+    const p=ensurePacketOpened()||s.packet,st=E.status(s,p),cfg=currentCfg();
+    let html=productHeader('Cash Super Rewards','R-003')+'<div class="screen-content">';
+    const hero='<section class="gift-hero"'+node('R-003')+'><div class="row"><span class="product-label">MY CASH REWARD</span><span class="pill" style="background:#ffffff14;color:#dec9f0">'+stName[st]+'</span></div><div class="reward-coin reward-coin-small" aria-hidden="true"></div><p class="hero-caption">Current progress '+mark('R-003')+'</p><div class="money">'+amountHtml(p.progress)+'</div><div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="'+cfg.target/100+'" aria-valuenow="'+p.progress/100+'" aria-label="Reward progress"><span style="width:'+p.progress/cfg.target*100+'%"></span></div><div class="hero-progress-label"><span>Start '+money(cfg.initial)+'</span><span>Goal '+money(cfg.target)+'</span></div></section>';
     html+=hero;
-    if(st==='progress')html+='<section class="card"'+node('R-004')+'><p class="gap">还差 <strong>'+money(cfg.target-p.progress)+'</strong> 即可领取</p><p class="small muted">邀请本期新好友注册与完成指定任务。</p><div class="deadline">助力剩余 <strong>'+duration(p.helpEnd)+'</strong><br>助力截止 '+date(p.helpEnd)+' IST '+mark('R-004')+'</div>'+btn('邀请好友来助力','share')+'<div class="how-grid"><div><b>注册助力</b><p>每位新好友 1 次</p><strong>+'+money(cfg.registration)+'</strong></div><div><b>任务助力</b><p>每位好友最多 '+cfg.taskCap+' 次</p><strong>+'+money(cfg.taskAmount)+'</strong></div></div><p class="tiny muted">最后一笔仅补足剩余差额。</p></section>';
-    else if(st==='ready')html+='<section class="card center"'+node('R-012')+'><div class="status-icon success">✓</div><h2>已攒满，立即领取</h2><p class="small muted">'+money(cfg.target)+' 将进入你的个人钱包。</p><div class="deadline"'+node('R-004')+'>领取剩余 <strong>'+duration(p.claimEnd)+'</strong><br>领取截止 '+date(p.claimEnd)+' IST '+mark('R-004')+'</div>'+btn(busy?'提交中…':'领取 '+money(cfg.target)+' 到钱包','claim','primary gold',busy)+mark('R-012')+'</section>';
-    else if(['pending','review'].includes(st))html+='<section class="card center"'+node('R-012')+'><div class="status-icon">'+(st==='pending'?'◷':'…')+'</div><h2>'+(st==='pending'?'领取处理中':'钱包到账待核对')+'</h2><p class="small muted">'+(st==='pending'?'申请已提交，正在等待个人钱包确认。':'钱包暂未返回明确结果，正在核对原领取单。')+'</p><div class="receipt-grid"><span>领取单号</span><strong>'+esc(p.payout.id)+'</strong><span>待入账金额</span><strong>'+money(p.payout.amount)+'</strong><span>申请时间</span><strong>'+date(p.payout.requestedAt,false)+'</strong></div><div class="notice">请勿重复领取。确认结果后会更新到账状态。</div>'+btn(st==='review'?'查询原单结果':'等待钱包确认','query','secondary',busy)+mark('R-012')+'</section>';
-    else if(st==='paid')html+='<section class="card center"'+node('R-012')+'><div class="status-icon success">✓</div><h2>红包已到账</h2><p class="small muted">+'+money(cfg.target)+' 已进入个人钱包</p><div class="receipt-grid"><span>领取单号</span><strong>'+esc(p.payout.id)+'</strong><span>钱包流水</span><strong>'+esc(p.payout.walletId)+'</strong><span>入账时间</span><strong>'+date(p.payout.paidAt,false)+'</strong></div><div class="divider"></div>'+btn('查看个人钱包','wallet')+'<p class="tiny muted">本期已完成，不能重新开包。</p>'+mark('R-012')+'</section>';
-    else html+='<section class="card center"'+node('R-004')+'><div class="status-icon warn">⌛</div><h2>'+(st==='expired'?'本期红包已失效':'领取期限已结束')+'</h2><p class="small muted">'+(st==='expired'?'助力期内未攒满目标，进度未转为钱包现金。':'未在领取截止前申请，本期奖励已失效。')+'</p><div class="notice">本期不能重新开红包。你仍可查看助力记录。</div>'+btn('本期参与已结束','none','secondary',true)+mark('R-004')+'</section>';
-    return html+helpHistory()+(['progress','expired','claimExpired'].includes(st)?claimExplanation():'')+rulesSummary()+'</div>';
+    if(st==='progress'){
+      html+='<section class="card"'+node('R-004')+'><p class="gap">Only <strong>'+money(cfg.target-p.progress)+'</strong> more to claim</p><p class="small muted">Invite new friends to sign up and complete tasks.</p><div class="deadline">Time left <strong>'+duration(p.helpEnd)+'</strong><br>Ends '+date(p.helpEnd)+' IST '+mark('R-004')+'</div>'+btn('Invite friends to help','share')+'<div class="how-grid"><div><b>Sign-up help</b><p>Per new friend</p><strong>+'+money(cfg.registration)+'</strong></div><div><b>Task help</b><p>Up to '+cfg.taskCap+' times each</p><strong>+'+money(cfg.taskAmount)+'</strong></div></div></section>';
+    }else if(st==='ready'){
+      html+='<section class="card center"'+node('R-012')+'><div class="status-icon success">✓</div><h2>Goal reached! Claim now</h2><p class="small muted">'+money(cfg.target)+' will be added to your Wallet.</p><div class="deadline"'+node('R-004')+'>Claim within <strong>'+duration(p.claimEnd)+'</strong><br>Claim by '+date(p.claimEnd)+' IST '+mark('R-004')+'</div>'+btn(busy?'Submitting…':'Claim '+money(cfg.target)+' to Wallet','claim','primary gold',busy)+mark('R-012')+'</section>';
+    }else if(['pending','review'].includes(st)){
+      html+='<section class="card center"'+node('R-012')+'><div class="status-icon">◷</div><h2>Claim processing</h2><p class="small muted">Your reward is on its way to your Wallet. Tap Refresh status if it takes longer than usual.</p><div class="receipt-grid"><span>Claim ID</span><strong>'+esc(p.payout.id)+'</strong><span>Amount</span><strong>'+money(p.payout.amount)+'</strong><span>Requested</span><strong>'+date(p.payout.requestedAt,false)+'</strong></div>'+btn('Refresh status','query','secondary',busy)+mark('R-012')+'</section>';
+    }else if(st==='paid'){
+      html+='<section class="card center"'+node('R-012')+'><div class="status-icon success">✓</div><h2>Reward credited</h2><p class="small muted">+'+money(cfg.target)+' has been added to your Wallet.</p><div class="receipt-grid"><span>Claim ID</span><strong>'+esc(p.payout.id)+'</strong><span>Wallet ref</span><strong>'+esc(p.payout.walletId)+'</strong><span>Credited</span><strong>'+date(p.payout.paidAt,false)+'</strong></div><div class="divider"></div>'+btn('Open Wallet','open-existing-wallet')+'<p class="tiny muted">You can check your balance and withdraw in Wallet.</p>'+mark('R-012')+'</section>';
+    }else{
+      html+='<section class="card center"'+node('R-004')+'><div class="status-icon warn">⌛</div><h2>'+(st==='expired'?'This reward has expired':'Claim period ended')+'</h2><p class="small muted">'+(st==='expired'?'The goal was not reached before the timer ended.':'This reward was not claimed before the deadline.')+'</p>'+btn('Ended','none','secondary',true)+mark('R-004')+'</section>';
+    }
+    return html+helpHistory()+claimExplanation()+rulesSummary()+'</div>';
   }
-  function shareUrl(){return 'https://invite.kama.example/cash/h5?operator='+encodeURIComponent(s.operatorId)+'&inviter='+encodeURIComponent(s.account)+'&cycle='+s.cycle+'&packet='+(s.packet?.id??'unopened');}
-  function sharePreviewHtml(){return '<div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="share-modal-title"><div class="gift-modal"><button class="close-modal" data-action="close-share" aria-label="关闭分享预览">×</button><div class="share-icon" style="margin:5px auto 16px">↗</div><h2 id="share-modal-title">WhatsApp 预览</h2><p>发送给好友的消息</p><div class="share-card" style="background:#edf5ee;text-align:left;border-color:#a6c5ad">我的 Kama 红包'+(s.packet&&E.status(s)==='progress'?'还差 '+money(s.packet.config.target-s.packet.progress)+' 就能领':'邀请你一起来了解')+'！通过我的链接注册，完成指定任务还可继续助力。<div class="link-field">'+esc(shareUrl())+'</div></div><p>仅展示消息内容，不会发送真实消息。</p>'+btn('返回邀请分享','close-share','secondary')+'</div></div>';}
-  function renderShare(){const p=s.packet;return productHeader('邀请好友','R-006')+'<div class="screen-content"><div class="share-icon">↗</div><h2>一起攒现金</h2><p class="small muted">发给新好友，注册成功自动助力。</p><section class="card"'+node('R-006')+'><div class="row"><h3 style="margin:0">邀请消息 '+tag('修改')+'</h3>'+mark('R-006')+'</div><div class="divider"></div><div class="share-card">'+(p&&E.status(s)==='progress'?'我的 Kama 红包还差 '+money(p.config.target-p.progress)+' 就能领！通过我的链接注册即可帮忙，完成指定任务还可继续助力。':'来 Kama 看看推广任务，通过我的链接了解和注册。')+'</div><p class="tiny muted" style="margin:13px 0 0">专属邀请链接</p><div class="link-field" id="invite-link">'+esc(shareUrl())+'</div><div class="stack">'+btn('复制邀请链接','copy-link')+btn('WhatsApp 分享预览','whatsapp','secondary')+'</div></section><div class="notice">分享链接绑定你的邀请身份。好友注册后，两类助力只归属于你；活动结束后仍可通过原链接注册。</div>'+btn('查看好友收到的页面 →','open-helper','small-link')+'<p class="tiny muted">原型仅预览分享，不会真实打开 WhatsApp 或发送消息。</p></div>'+(sharePreview?sharePreviewHtml():'');
+
+  function shareUrl(){return 'https://invite.kama.example/cash/h5?operator='+encodeURIComponent(s.operatorId)+'&inviter='+encodeURIComponent(s.account)+'&cycle='+s.cycle+'&packet='+(s.packet?.id??'active');}
+
+  function socialChannelsHtml(){
+    const channels=[
+      {id:'Telegram',label:'Telegram',bg:'linear-gradient(135deg,#29b6f6,#1d93d2)',svg:'<svg viewBox="0 0 24 24" fill="#fff"><path d="M21.4 4.6 3.5 11.5c-1.2.5-1.2 1.2-.2 1.5l4.6 1.4 1.8 5.5c.2.6.1.8.8.8.5 0 .8-.2 1.1-.6l2.6-2.5 5.4 4c1 .5 1.7.3 1.9-.9l3.1-14.6c.3-1.4-.5-2-1.6-1.5zM9.2 14.3l9.2-5.8c.4-.3.8-.1.5.2l-7.6 6.9-.3 3.2-1.8-4.5z"/></svg>'},
+      {id:'WhatsApp',label:'Whats',bg:'linear-gradient(135deg,#43e97b,#1ebe5d)',svg:'<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2zm5.8 14.1c-.2.7-1.4 1.3-2 1.4-.5.1-1.2.1-2-.2-.5-.2-1.1-.4-1.9-.7-3.3-1.4-5.4-4.7-5.6-4.9-.2-.2-1.3-1.8-1.3-3.4s.8-2.4 1.1-2.7c.3-.3.6-.4.8-.4h.6c.2 0 .5-.1.7.5.3.6.9 2.2 1 2.4.1.2.1.4 0 .6-.1.2-.2.4-.4.6-.2.2-.3.4-.5.5-.2.2-.3.4-.1.7.2.3.9 1.5 2 2.5 1.4 1.2 2.5 1.6 2.9 1.8.3.1.5.1.7-.1.2-.2.9-1 1.1-1.4.2-.3.4-.3.7-.2.3.1 1.9.9 2.2 1.1.3.2.6.2.7.4.1.2.1.9-.1 1.5z"/></svg>'},
+      {id:'Facebook',label:'Facebook',bg:'linear-gradient(135deg,#1890ff,#0b5ed7)',svg:'<svg viewBox="0 0 24 24" fill="#fff"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>'},
+      {id:'Instagram',label:'Instagram',bg:'linear-gradient(135deg,#f9ce34,#ee2a7b 52%,#6228d7)',svg:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1.1" fill="#fff" stroke="none"/></svg>'},
+      {id:'X',label:'X',bg:'#0b0b0c',svg:'<svg viewBox="0 0 24 24" fill="#fff"><path d="M18.2 3h3l-6.6 7.5L22.3 21h-6.1l-4.8-6.2L6 21H3l7-8L2.6 3h6.2l4.3 5.7L18.2 3zm-1.1 16.2h1.7L7.9 4.7H6.1l11 14.5z"/></svg>'},
+      {id:'YouTube',label:'Youtube',bg:'#c92424',svg:'<svg viewBox="0 0 24 24" fill="#fff"><text x="12" y="10.2" text-anchor="middle" font-size="6.8" font-weight="800" font-family="Arial,sans-serif">You</text><rect x="3" y="11.5" width="18" height="9" rx="3" fill="#fff"/><text x="12" y="18.2" text-anchor="middle" font-size="6.5" font-weight="800" fill="#c92424" font-family="Arial,sans-serif">Tube</text></svg>'}
+    ];
+    return '<div class="social-grid" role="list">'+channels.map(ch=>'<button type="button" class="social-item" data-action="share-channel" data-channel="'+ch.id+'" aria-label="Share via '+ch.id+'"><span class="social-icon" style="background:'+ch.bg+'">'+ch.svg+'</span><span class="social-label">'+ch.label+'</span></button>').join('')+'</div>';
   }
-  function renderWallet(){const p=s.packet,paid=p?.payout?.status==='paid';return productHeader('个人钱包','R-013')+'<div class="screen-content"><section class="wallet-balance"'+node('R-013')+'><span class="product-label">PERSONAL WALLET '+tag('现有保留')+'</span><p class="small muted" style="margin-bottom:0">个人钱包余额</p><div class="money">'+amountHtml(paid?p.payout.amount:0)+'</div><div class="row"><span class="tiny muted">本次演示仅展示活动到账金额</span>'+mark('R-013')+'</div></section>'+btn('提现 · 沿用现有规则','none','secondary',true)+'<div class="notice">红包到账不等于已提现。提现门槛、手续费及到账流程沿用 Kama 现有规则。</div><div class="section-heading">活动收益记录 '+tag('新增')+'</div>'+(paid?'<section class="wallet-ledger"><div class="row"><b>现金超级送奖励</b><strong style="color:#56866a">+'+money(p.payout.amount)+'</strong></div><p>'+date(p.payout.paidAt)+' IST</p><p>'+esc(p.payout.walletId)+' · '+esc(p.payout.id)+'</p><span class="pill success">已入账</span></section>':'<div class="card empty">暂无活动到账记录<br><span class="tiny">红包达标领取后，等待钱包确认入账。</span></div>')+'</div>';}
-  function friendStatus(){const st=E.status(s);if(st==='unopened')return '';if(['ready','pending','review'].includes(st))return '该红包已达标，无需助力';if(st==='paid')return '该红包已领取';if(['expired','claimExpired'].includes(st))return '该红包已失效';return '';}
-  function renderLanding(){ensureFriend();const fr=f(),e=E.eligible(s),ended=friendStatus(),p=s.packet,cfg=currentCfg(),ownHelps=p?.helps.filter(h=>h.friend===fr.id)||[];return productHeader('好友邀请','R-007',false)+'<div class="screen-content"><div class="helper-intro"><div class="avatar">A</div><p>你的好友 Ananya 邀请你</p><h2>一起助力，攒现金</h2><p>注册 Kama，了解任务与奖励</p></div><section class="card"'+node('R-011')+'><div class="row"><span class="pill'+(ended?' warn':'')+'">'+(ended?esc(ended):'好友红包助力中')+'</span>'+mark('R-011')+'</div><p class="small muted">'+(ended?'仍可通过此链接注册 Kama，注册不会继续给该红包增加进度。':'本期新用户注册，自动为好友增加 '+money(cfg.registration)+'；完成指定任务还能继续助力。')+'</p>'+(p?'<div class="row"><span class="tiny muted">好友红包进度</span><strong style="color:#806092">'+money(p.progress)+' / '+money(cfg.target)+'</strong></div>':'')+'</section><section class="card"'+node('R-007')+'><div class="row"><h3 style="margin:0">'+(fr.registered?'注册与助力结果':'成为 Kama 新用户')+tag('修改')+'</h3>'+mark('R-007')+'</div><div class="divider"></div>'+(fr.registered?'<div class="'+(e.ok&&!ended?'registration-result':'notice warn')+'">'+(ownHelps.some(h=>h.kind==='registration')?'注册成功，已自动帮好友增加 '+money(ownHelps.find(h=>h.kind==='registration').amount):e.ok?'账号已注册。'+(ended||'注册助力状态以实际记录为准。'):esc(e.message))+'</div>'+(!ended&&e.ok?btn('去完成指定任务','tasks'):'<p class="small muted">'+(ended?'你仍可了解 Kama 的推广任务。':'此账号不能贡献本期助力。')+'</p>'):('<p class="small muted">注册成功自动计入助力，无需再次点击。'+(ended?'当前红包已结束，不计助力。':'')+'</p>'+btn(busy?'注册中…':'注册 Kama','register','primary',busy)))+'</section><div class="notice"'+node('R-008')+'>本期只接受新邀请注册好友的助力；此前周期好友不能向新一期贡献助力。'+mark('R-008')+'</div><p class="tiny muted center">两类助力均绑定邀请你注册的发起人。</p>'+btn('查看我的助力记录','history','small-link')+'</div>';}
-  function renderTasks(){ensureFriend();const fr=f(),cfg=currentCfg(),e=E.canHelp(s),orders=s.orders.filter(o=>o.friend===fr.id&&o.cycle===s.cycle),latest=orders.at(-1),cap=fr.taskCount>=cfg.taskCap;return productHeader('指定任务','R-009')+'<div class="screen-content"><section class="card"'+node('R-010')+'><div class="row"><div><span class="product-label">MY TASK HELPS</span><h3 style="margin:6px 0 0">本期任务助力 '+tag('修改')+'</h3></div><span class="token-count">'+fr.taskCount+' <small class="tiny muted">/ '+cfg.taskCap+' 次</small></span></div><div class="divider"></div><div class="row"><span class="tiny muted">同一任务不同有效完成记录可多次助力</span>'+mark('R-010')+'</div></section><div class="notice'+(!e.ok||cap?' warn':'')+'"'+node('R-019')+'>'+(!e.ok?esc(e.message):cap?'任务助力次数已用完。':latest?.status==='pending'?'任务已提交，等待合作产品确认；尚未计入助力。':'任务成功后为好友增加 '+money(cfg.taskAmount)+'，最后一笔以实际差额为准。')+mark('R-019')+'</div><div'+node('R-009')+'>'+cfg.tasks.map((id,i)=>'<article class="task-tile"><div class="row start"><span class="task-app-icon">'+(i===0?'U':'K')+'</span><div style="flex:1"><h3>'+esc(taskNames[id]||id)+'</h3><p>'+esc(id)+' · 有效成功后计助力</p></div>'+mark('R-009')+'</div>'+btn(busy?'提交中…':latest?.status==='pending'?'等待确认':cap?'次数已用完':fr.taskCount?'再次完成任务':'去完成任务','submit-task','primary',busy||!e.ok||cap||latest?.status==='pending','data-task="'+esc(id)+'"')+'</article>').join('')+'</div><div class="notice">点击或提交不代表任务成功。收到有效成功回传后才增加进度，助力截止后的回传不补计。</div>'+renderOrders(orders)+btn('查看我的助力记录','history','small-link')+'</div>';}
-  function renderOrders(orders){return '<div class="section-heading">任务提交记录 <span class="tiny muted">'+orders.length+' 笔</span></div><section class="card">'+(!orders.length?'<div class="empty">暂无提交记录</div>':orders.slice().reverse().map(o=>'<div class="list-item"><div class="detail"><b>'+esc(o.task)+'</b><p>'+esc(o.id)+' · '+date(o.submittedAt,false)+'</p><p>'+(o.counted?'已计助力 '+money(o.amount):o.reason?esc(o.reason):o.status==='pending'?'等待成功回传':o.status==='rejected'?'任务未通过':'未计助力')+'</p></div><span class="pill '+(o.counted?'success':o.status==='pending'?'warn':'error')+'">'+(o.counted?'已计入':o.status==='pending'?'待确认':o.status==='rejected'?'未通过':'未计入')+'</span></div>').join(''))+'</section>';}
-  function renderLandingV2(){ensureFriend();const fr=f(),p=E.sponsorPacket(s,fr),ended=friendStatus(p),cfg=p?.config||s.config;return productHeader('好友邀请状态','R-007',false)+'<div class="screen-content"><div class="helper-intro"><div class="avatar">A</div><p>你的好友 '+esc(s.users[fr.sponsorId]?.name||'A')+' 邀请你</p><h2>现金超级送</h2></div><div class="notice">此场景用于查看注册资格和红包链接状态。完整活动介绍及注册请从 H5 活动介绍进入。</div><section class="card"'+node('R-011')+'><div class="row"><span class="pill'+(ended?' warn':'')+'">'+(ended?esc(ended):'好友红包助力中')+'</span>'+mark('R-011')+'</div><p class="small muted">注册自动增加 '+money(cfg.registration)+'；加入 TG 和指定推广任务可继续助力。</p>'+(p?'<div class="row"><span class="tiny muted">好友红包进度</span><strong>'+money(p.progress)+' / '+money(cfg.target)+'</strong></div>':'')+'</section>'+btn('查看活动说明并注册','h5Landing')+'</div>';}
-  function renderH5Landing(){ensureFriend();const fr=f(),p=E.sponsorPacket(s,fr),cfg=p?.config||s.config,ended=friendStatus(p),registered=fr.registered;return '<div class="h5-shell"><div class="h5-brand"><span class="brand-icon">k</span><span>Kama<span class="brand-sub">CASH REWARDS · 好友邀请活动</span></span><span class="pill">活动说明</span></div><section class="h5-hero"'+node('R-024')+'><span class="product-label">INVITED BY '+esc(s.users[fr.sponsorId]?.name||'YOUR FRIEND')+'</span><div class="reward-coin" aria-hidden="true"></div><p class="h5-kicker">新用户加入，好友攒现金</p><h1>加入 Kama，<br>一起拿红包奖励</h1><p>完成注册自动为好友助力；加入 Telegram 频道或完成指定任务，还可继续增加好友的红包进度。</p>'+mark('R-007')+mark('R-011')+'<div class="h5-reward">注册助力 <strong>+'+money(cfg.registration)+'</strong><span>任务助力每次 '+money(cfg.taskAmount)+' · TG 与推广任务共用 '+cfg.taskCap+' 次上限</span></div>'+mark('R-024')+'</section><section class="h5-steps"'+node('R-025')+'><div class="h5-step"><span>01</span><div><strong>直接在 H5 注册 Kama</strong><small>无需先安装 App；注册成功后自动为邀请人助力一次。</small></div></div><div class="h5-step"><span>02</span><div><strong>继续完成助力任务</strong><small>加入指定 TG 频道并通过机器人验证，或完成指定推广任务。</small></div></div><div class="h5-step"><span>03</span><div><strong>领取自己的红包资格</strong><small>注册后同时获得个人红包资格；安装 App 登录后可打开红包、查看进度。</small></div></div><p class="h5-terms"'+node('R-008')+'>邀请关系沿用当前邀请人；新一期需邀请新好友。'+mark('R-008')+' 邀请人红包目标 '+money(cfg.target)+'；任务时限、具体条件及钱包提现规则以活动页展示与 Kama 钱包为准。</p>'+mark('R-025')+'</section><section class="h5-cta"'+node('R-026')+'><p>'+(ended?'该邀请红包已结束；你仍可注册 Kama 并取得本人红包资格。':'注册后立即帮 '+esc(s.users[fr.sponsorId]?.name||'好友')+' 增加 '+money(cfg.registration)+'，也获得自己的红包资格。')+'</p>'+btn(registered?'继续我的助力':'立即注册并助力好友','h5-start','primary gold')+'<small>个人红包会在安装并登录 App 后显示；点击“打开红包”时才开始助力倒计时。</small>'+mark('R-026')+'</section><footer class="h5-footer">Kama · 现金超级送<span>活动奖励进入个人钱包；提现规则以 App 钱包为准。</span></footer></div>';}
-  function renderH5Register(){ensureFriend();return productHeader('H5 注册','R-027',false)+'<div class="h5-register screen-content"><span class="pill">活动注册</span><h1>创建 Kama 账号</h1><p class="small muted">注册成功将立即为 '+esc(s.users[f().sponsorId]?.name||'邀请人')+' 记入一次注册助力，并为你记录本人红包资格。</p>'+(h5Error?'<div class="config-error" role="alert">'+esc(h5Error)+'</div>':'')+'<label>印度手机号<div class="phone-field"><span>+91</span><input id="h5-phone" placeholder="手机号（演示可不填）" value="'+esc(h5Form.phone)+'"></div></label><div class="h5-otp-row"><label>短信验证码<input id="h5-otp" placeholder="验证码（演示可不填）" value="'+esc(h5Form.otp)+'"></label>'+btn('获取验证码（可跳过）','h5-send-otp','secondary')+'</div>'+(h5Form.otpSent?'<p class="notice">演示验证码已发送（不触发真实短信）。'+mark('R-027')+'</p>':'')+'<label>设置密码<input id="h5-password" type="password" placeholder="密码（演示可不填）" value="'+esc(h5Form.password)+'"></label>'+btn(busy?'注册中…':'注册并立即助力','h5-submit-register','primary gold',busy)+btn('返回活动说明','h5-back','small-link')+'<p class="tiny muted">演示不校验输入格式；正式注册沿用 Kama 认证规则。同一账号不重复登记助力。</p></div>';}
-  function renderH5Tasks(){ensureFriend();if(!f().registered)return productHeader('H5 任务助力','R-028',false)+'<div class="screen-content"><div class="notice">请先在 H5 完成注册，注册后可为邀请人贡献一次注册助力，再继续完成任务。</div>'+btn('注册并继续助力','h5-start')+'</div>';const fr=f(),p=E.sponsorPacket(s,fr),cfg=p?.config||s.config,e=E.canHelp(s,fr,p),count=fr.taskCounts?.[s.cycle]??fr.taskCount??0,cap=count>=cfg.taskCap,entitlement=s.giftEntitlements[fr.userId],orders=s.orders.filter(o=>o.friend===fr.id&&o.cycle===s.cycle),latest=orders.at(-1),tgStatus={not_joined:'尚未检测到入群',awaiting_return:'已打开频道，等待返回后验证',service_error:'验证服务暂不可用，可重试',verified:'已验证，等待记账',verified_not_counted:'已验证，但本次未记入助力',completed:'已完成并计入助力'}[fr.tgState]||'尚未验证入群';return '<div class="h5-shell"><div class="h5-brand"><span class="brand-icon">k</span><span>Kama<span class="brand-sub">好友助力 · H5</span></span><span class="pill">第 '+s.cycle+' 期</span></div><section class="h5-result"'+node('R-028')+'><span class="pill success">注册成功 · '+money(p?.helps.find(h=>h.friend===fr.id&&h.kind==='registration')?.amount||0)+' 已为好友助力</span><h1>继续帮 '+esc(s.users[fr.sponsorId]?.name||'好友')+' 攒红包</h1><p>任务助力 '+count+' / '+cfg.taskCap+' 次 · 每次 '+money(cfg.taskAmount)+'，TG 与推广任务共用上限</p>'+mark('R-028')+'</section><section class="card'+(cap||!e.ok?'':'')+'"'+node('R-021')+'><div class="row"><h3>加入指定 Telegram 频道 '+tag('Kama 新手任务')+'</h3>'+mark('R-021')+'</div><p class="small muted">打开频道并加入。返回此页后由 Kama 现有机器人验证；只打开链接不算完成。</p><div class="notice'+(fr.tgState==='completed'?'':' warn')+'">'+esc(tgStatus)+(fr.tgHelped?' · 实际助力 +'+money(p?.helps.find(h=>h.ref==='TG-'+fr.id)?.amount||0):'')+'</div><div class="row">'+btn('打开频道','tg-open','secondary',!e.ok||cap||fr.tgHelped)+btn(fr.tgState==='service_error'?'重试验证':'验证入群并助力','tg-verify','primary',!e.ok||cap||fr.tgHelped)+'</div></section><section class="card"'+node('R-009')+'><div class="row"><h3>指定推广任务</h3>'+mark('R-009')+'</div>'+cfg.tasks.map((id,i)=>'<article class="task-tile"><div class="row start"><span class="task-app-icon">'+(i===0?'U':'K')+'</span><div style="flex:1"><h3>'+esc(taskNames[id]||id)+'</h3><p>完成后返回 H5，等待该任务的有效成功回传</p></div></div>'+btn(latest?.status==='pending'?'等待任务回传':cap?'次数已用完':count?'继续任务':'去完成任务','submit-task','primary',!e.ok||cap||latest?.status==='pending','data-task="'+esc(id)+'"')+'<small>红包助力 +'+money(cfg.taskAmount)+'；原任务奖励另计。</small></article>').join('')+'<div class="section-heading">任务记录</div>'+renderOrders(orders)+'</section><section class="h5-entitlement"'+node('R-029')+'><span class="pill success">'+(entitlement?'已获得本人红包资格':'注册后将获得本人红包资格')+'</span><h2>安装 Kama App，打开你的红包</h2><p>注册与为好友助力已完成。你的个人红包暂不在 H5 展示进度；安装并登录后打开红包，才开始你的助力倒计时。</p>'+btn('安装 / 打开 Kama App','install-app','primary gold')+mark('R-029')+'</section><p class="h5-disclaimer">个人红包沿用同一期活动规则。H5 仅展示资格，不会提前开始计时。</p></div>';}
-  function renderH5Install(){ensureFriend();const fr=f(),ent=fr.userId?s.giftEntitlements[fr.userId]:null;return productHeader('安装 Kama App','R-030',false)+'<div class="screen-content"><section class="card center" data-rule="R-030"><div class="status-icon">K</div><span class="pill">'+(ent?'本人红包资格已获得':'请先注册获得资格')+'</span><h2 style="margin-top:14px">你的红包，在 App 等你</h2><p class="small muted">安装并登录 Kama 后会弹出本人红包。点击打开才开始助力倒计时；关闭弹窗不会开始计时。</p><div class="receipt-grid"><span>注册账号</span><strong>'+esc(fr.userId||'待注册')+'</strong><span>红包状态</span><strong>'+(!ent?'尚未获得资格':ent.opened?'已在 App 打开':'已获得资格，待打开')+'</strong><span>助力倒计时</span><strong>'+(ent?.opened?'已从 App 开包时开始':'尚未开始')+'</strong></div><div class="h5-download-card"><div class="task-app-icon">K</div><div><b>Kamaai Kendra</b><small>安装及登录承接 · 本地演示</small></div></div>'+btn(ent?.opened?'模拟打开 App 并登录':'模拟安装完成并登录','app-login','primary gold',!ent)+btn('继续在 H5 为好友助力','h5-back','small-link')+'<p class="tiny muted">不会真实下载或安装，不发送登录请求。</p>'+mark('R-030')+'</section></div>';}
-  function renderPersonalPopup(){const fr=f(),ent=fr?.userId?s.giftEntitlements[fr.userId]:null,packet=fr?.userId?E.packetFor(s,fr.userId,s.cycle):null;return '<div class="popup-scene"><div class="popup-home-background" aria-hidden="true" inert>'+renderHome(true)+'</div><div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="personal-gift-title"><div class="gift-modal\" data-rule=\"R-031\"><button class=\"close-modal\" data-action=\"close-personal-popup\" aria-label=\"关闭本人红包弹窗\">×</button><div class=\"reward-coin\" aria-hidden=\"true\"></div><p class=\"product-label\">YOUR KAMA CASH REWARDS</p><h2 id=\"personal-gift-title\">'+(packet?'你的红包已打开':ent?'你有一个待打开的现金奖励':'请先完成 H5 注册')+'</h2><p>'+(packet?'你的助力倒计时正在进行。':ent?'打开红包获得初始进度；现在才开始计算助力时间。':'个人红包资格未找到，请回到邀请 H5 完成注册。')+'</p>'+(ent&&!packet?btn('打开我的红包并开始倒计时','open-own','primary gold'):packet?btn('查看我的红包进度','my-packet','primary gold'):btn('返回注册 H5','h5-back','secondary'))+mark('R-031')+'</div></div></div>';}
-  function renderTasksV2(){ensureFriend();const fr=f(),p=E.sponsorPacket(s,fr),cfg=p?.config||s.config,e=E.canHelp(s,fr,p),orders=s.orders.filter(o=>o.friend===fr.id&&o.cycle===s.cycle),latest=orders.at(-1),count=fr.taskCounts?.[s.cycle]??fr.taskCount??0,cap=count>=cfg.taskCap,own=fr.userId?E.packetFor(s,fr.userId,s.cycle):null,tgStatus={not_joined:'尚未验证入群',awaiting_return:'已打开频道，等待返回后验证',service_error:'验证服务暂不可用，可重试',verified:'已验证，等待记账',verified_not_counted:'已验证，但本次未记入助力',completed:'已完成并计入助力'}[fr.tgState]||'尚未验证入群';return productHeader('完成任务，继续助力','R-021')+'<div class="screen-content"><section class="card"'+node('R-010')+'><div class="row"><div><span class="product-label">HELP YOUR FRIEND</span><h3 style="margin:6px 0 0">已贡献 '+count+' / '+cfg.taskCap+' 次任务助力</h3></div>'+mark('R-010')+'</div><p class="small muted">TG 入群与指定推广任务共用本期次数上限；每完成一项有效任务，增加 '+money(cfg.taskAmount)+'。</p></section><div class="notice'+(!e.ok||cap?' warn':'')+'"'+node('R-019')+'>'+(!e.ok?esc(e.message):cap?'次数已用完，不能继续贡献任务助力。':latest?.status==='pending'?'推广任务等待成功回传，确认前不增加助力。':'注册助力已记录。以下任务只计机器人验证或有效任务回传。')+mark('R-019')+'</div>'+(cfg.tgTaskEnabled?'<article class="task-tile"'+node('R-021')+'><div class="row start"><span class="task-app-icon">TG</span><div style="flex:1"><h3>加入指定 Telegram 频道 '+tag('Kama 新手任务')+'</h3><p>操作：打开频道并加入。完成：Telegram 机器人确认已加入。</p></div>'+mark('R-021')+'</div><div class="notice'+(fr.tgState==='completed'?'':' warn')+'">'+esc(tgStatus)+(fr.tgHelped?' · 实际助力 +'+money(cfg.taskAmount):'')+'</div><div class="row">'+btn('打开频道','tg-open','secondary',!e.ok||cap||fr.tgHelped)+btn(fr.tgState==='service_error'?'重试验证':'验证入群并助力','tg-verify','primary',!e.ok||cap||fr.tgHelped)+'<span class="tiny muted">+'+money(cfg.taskAmount)+'</span></div><p class="tiny muted">仅成功验群后记一次；重复加入不会重复助力。此处沿用现有 Telegram 机器人校验。</p></article>':'')+'<section'+node('R-009')+'><div class="section-heading">指定推广任务 '+tag('修改')+'</div>'+cfg.tasks.map((id,i)=>'<article class="task-tile"><div class="row start"><span class="task-app-icon">'+(i===0?'U':'K')+'</span><div style="flex:1"><h3>'+esc(taskNames[id]||id)+'</h3><p>完成：收到该产品规则对应的有效成功回传</p></div>'+mark('R-009')+'</div>'+btn(busy?'提交中…':latest?.status==='pending'?'等待确认':cap?'次数已用完':count?'再次完成':'去完成任务','submit-task','primary',busy||!e.ok||cap||latest?.status==='pending','data-task="'+esc(id)+'"')+'<p class="tiny muted">本活动助力 +'+money(cfg.taskAmount)+'；推广产品原任务奖励另算。</p></article>').join('')+'</section><section class="card"><div class="section-heading">任务记录 <span class="tiny muted">'+orders.length+' 笔</span></div>'+renderOrders(orders)+'</section><section class="notice"'+node('R-023')+'>注册结果、任务状态和助力次数集中在本页。'+mark('R-023')+'</section><section class="card"'+node('R-022')+'><h3>你也可以领自己的红包</h3><p class="small muted">完成好友助力后，可按同一规则开自己的红包和邀请新好友。</p>'+btn('在 App 查看本人红包','install-app','primary gold')+mark('R-022')+'</section></div>';}
-  function renderHistory(){return renderTasksV2();}
-  function adminWrap(content){return '<div class="admin-shell"><div class="admin-top"><strong>Kama <span style="font-weight:400;font-size:9px">/ 运营工作台</span></strong><span>现金超级送 / '+esc(titles.admin[scene])+'</span></div><div class="admin-content"><section class="operator-context" data-rule="R-035"><label>当前运营商 <select id="admin-operator" aria-label="当前运营商">'+operatorOptions()+'</select></label><p>配置、活动周期、参与记录、发奖及统计仅属于当前运营商。</p>'+mark('R-035')+'</section>'+content+'</div></div>';}
-  function field(label,name,value,type='text',wide=false){return '<label class="'+(wide?'wide':'')+'">'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+(type==='number'?'min="0" step="'+(['initial','target','registration','taskAmount'].includes(name)?'0.01':'1')+'"':'')+' required></label>';}
+
+  function renderShare(){
+    const p=ensurePacketOpened()||s.packet;
+    const isProgress=p&&E.status(s,p)==='progress';
+    const msg=isProgress?'I am only '+money(p.config.target-p.progress)+' away from claiming '+money(p.config.target)+'! Sign up with my link to help me and unlock your own cash reward.':'Sign up with my link and earn cash rewards together!';
+    return '<div class="share-sheet-scene"><div class="popup-home-background" aria-hidden="true" inert>'+renderPacket()+'</div><div class="share-sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="share-sheet-title"><div class="share-sheet"'+node('R-006')+'><div class="share-sheet-handle" aria-hidden="true"></div><div class="share-sheet-head"><h3 id="share-sheet-title">Invite &amp; Share</h3>'+mark('R-006')+'</div><div class="share-preview-box"><p class="share-preview-msg">'+esc(msg)+'</p><div class="share-link-row"><span class="share-link-text" id="invite-link">'+esc(shareUrl())+'</span><button type="button" class="share-copy-btn" data-action="copy-link">Copy Link</button></div></div>'+socialChannelsHtml()+btn('Preview friend’s invite page →','open-helper','small-link')+'<button type="button" class="share-close-btn" data-action="close-share">Close</button></div></div></div>';
+  }
+
+  function friendStatus(p=s.packet){
+    const st=E.status(s,p);
+    if(st==='unopened')return '';
+    if(['ready','pending','review'].includes(st))return 'Your friend has already reached the goal';
+    if(st==='paid')return 'This reward has already been claimed';
+    if(['expired','claimExpired'].includes(st))return 'This invitation reward has ended';
+    return '';
+  }
+
+  /* === 02 邀请 H5 / 好友端（纯 C 端英文用户文案 + 统一任务卡片） === */
+  function renderH5Landing(){
+    ensureFriend();
+    const fr=f(),p=E.sponsorPacket(s,fr),cfg=p?.config||s.config,ended=friendStatus(p),registered=fr.registered;
+    const ineligible=fr.kind==='old'||fr.kind==='previous'||fr.kind==='other';
+    return '<div class="h5-shell"><div class="h5-brand"><span class="brand-icon">k</span><span>Kamaai Kendra<span class="brand-sub">CASH SUPER REWARDS</span></span><span class="pill">Invite</span></div><section class="h5-hero"'+node('R-024')+'><span class="product-label">INVITED BY YOUR FRIEND</span><div class="reward-coin" aria-hidden="true"></div><p class="h5-kicker">Join Kamaai Kendra & help your friend</p><h1>Join Kamaai Kendra,<br>unlock cash rewards</h1><p>Sign up to help your friend earn '+money(cfg.registration)+' right away, and unlock your own cash reward too.</p>'+mark('R-007')+mark('R-011')+'<div class="h5-reward">Sign-up help <strong>+'+money(cfg.registration)+'</strong><span>Complete tasks for +'+money(cfg.taskAmount)+' each · up to '+cfg.taskCap+' times</span></div>'+mark('R-024')+'</section><section class="h5-cta"'+node('R-026')+'>'+(ineligible?'<div class="notice warn">Only new Kamaai Kendra accounts invited in this round can help this reward.</div>':'')+'<p>'+(ended?'This friend’s reward has ended, but you can still join Kamaai Kendra and unlock your own reward.':registered?'You have signed up! Continue completing tasks to help your friend earn more.':'Sign up now to help your friend earn '+money(cfg.registration)+' and unlock your own reward.')+'</p>'+btn(registered?'Continue to tasks':'Sign up & help now','h5-start','primary gold')+'<small>After signing up, download the Kamaai Kendra app to activate your own cash reward.</small>'+mark('R-026')+'</section><section class="h5-steps"'+node('R-025')+'><div class="h5-step"><span>01</span><div><strong>Sign up in seconds</strong><small>Create your Kamaai Kendra account right here to help your friend immediately.</small></div></div><div class="h5-step"><span>02</span><div><strong>Complete quick tasks</strong><small>Finish featured tasks to add +'+money(cfg.taskAmount)+' each time to your friend’s progress.</small></div></div><div class="h5-step"><span>03</span><div><strong>Claim your own reward</strong><small>Open the Kamaai Kendra app to activate your own '+money(cfg.target)+' cash reward.</small></div></div><p class="h5-terms"'+node('R-008')+'>Rewards are credited to your Kamaai Kendra Wallet once claimed. Standard Kamaai Kendra Wallet withdrawal terms apply.'+mark('R-008')+'</p>'+mark('R-025')+'</section><footer class="h5-footer">Kamaai Kendra · Cash Super Rewards<span>Simple, fast rewards in your Kamaai Kendra Wallet.</span></footer></div>';
+  }
+
+  function renderH5Register(){
+    ensureFriend();
+    return productHeader('Create account','R-027',false)+'<div class="h5-register screen-content"><span class="pill">Quick Sign Up</span><h1>Create your Kamaai Kendra account</h1><p class="small muted">Sign up to help your friend earn '+money(currentCfg().registration)+' and unlock your own cash reward.</p>'+(h5Error?'<div class="config-error" role="alert">'+esc(h5Error)+'</div>':'')+'<label>Mobile number<div class="phone-field"><span>+91</span><input id="h5-phone" placeholder="Enter your 10-digit mobile number" value="'+esc(h5Form.phone)+'"></div></label><div class="h5-otp-row"><label>SMS verification code<input id="h5-otp" placeholder="Enter 6-digit OTP" value="'+esc(h5Form.otp)+'"></label>'+btn(h5Form.otpSent?'Resend OTP':'Send OTP','h5-send-otp','secondary')+'</div>'+(h5Form.otpSent?'<p class="notice">Verification code sent via SMS.'+mark('R-027')+'</p>':'')+'<label>Set password<input id="h5-password" type="password" placeholder="Create a password" value="'+esc(h5Form.password)+'"></label>'+btn(busy?'Creating account…':'Sign up & help now','h5-submit-register','primary gold',busy)+btn('Back','h5-back','small-link')+'</div>';
+  }
+
+  function renderUnifiedOrders(orders){
+    if(!orders.length)return '';
+    return '<div class="section-heading">Recent activity <span class="tiny muted">'+orders.length+'</span></div><section class="card">'+orders.slice().reverse().map(o=>{
+      const pt=TH.findProductTask(o.task);
+      const label=pt?.enTitle||pt?.product||o.task;
+      return '<div class="list-item"><div class="detail"><b>'+esc(label)+'</b><p>'+date(o.submittedAt,false)+' · '+(o.counted?'Helped +'+money(o.amount):o.status==='pending'?'Checking completion…':o.status==='rejected'?'Not completed':'Not counted')+'</p></div><span class="pill '+(o.counted?'success':o.status==='pending'?'warn':'error')+'">'+(o.counted?'Done':o.status==='pending'?'Pending':'Failed')+'</span></div>';
+    }).join('')+'</section>';
+  }
+
+  function renderH5Tasks(){
+    const fr=ensureRegisteredFriendForTasks();
+    const p=E.sponsorPacket(s,fr),cfg=p?.config||s.config;
+    E.normalizeConfigTasks(cfg);
+    const e=E.canHelp(s,fr,p),count=fr.taskCounts?.[s.cycle]??fr.taskCount??0,cap=count>=cfg.taskCap;
+    const orders=s.orders.filter(o=>o.friend===fr.id&&o.cycle===s.cycle),latest=orders.at(-1);
+    const regHelp=p?.helps.find(h=>h.friend===fr.id&&h.kind==='registration')?.amount||cfg.registration;
+
+    const allTaskCards=(cfg.taskItems||[]).map((item,idx)=>{
+      const iconText=String(idx+1);
+      if(item.type==='novice'){
+        const nt=TH.findNoviceTask(item.taskId);
+        const title=nt?.title||item.label||'Complete task';
+        if(item.taskKey==='join_tg_channel'||nt?.isTgChannel){
+          const statusMsg={
+            not_joined:'Complete this task to help your friend earn +'+money(cfg.taskAmount)+'.',
+            awaiting_return:'Channel opened. Tap Verify once you have joined.',
+            service_error:'Verification temporarily unavailable. Please try again.',
+            completed:'Completed! You helped your friend earn +'+money(cfg.taskAmount)+'.'
+          }[fr.tgState]||'Complete this task to help your friend earn +'+money(cfg.taskAmount)+'.';
+          const singleBtn=fr.tgHelped?btn('Completed','none','secondary',true):cap?btn('Limit reached','none','secondary',true):fr.tgState==='awaiting_return'?btn('Verify','tg-verify','primary',!e.ok):fr.tgState==='service_error'?btn('Retry','tg-verify','primary',!e.ok):btn('Go','tg-open','primary',!e.ok);
+          return '<article class="unified-task-card"'+node('R-021')+'><div class="unified-task-top"><span class="task-app-icon">'+iconText+'</span><div class="unified-task-info"><h4>'+esc(title)+'</h4><p>'+esc(statusMsg)+'</p></div><span class="unified-task-reward">+'+money(cfg.taskAmount)+'</span></div><div class="unified-task-actions">'+singleBtn+'</div>'+mark('R-021')+'</article>';
+        }
+        const done=!!fr.noviceDone?.[item.taskId];
+        const hasExternalLink=!!nt?.link;
+        return '<article class="unified-task-card"><div class="unified-task-top"><span class="task-app-icon">'+iconText+'</span><div class="unified-task-info"><h4>'+esc(title)+'</h4><p>'+(done?'Completed! Help added to your friend’s reward.':hasExternalLink?'Complete this task to help your friend earn +'+money(cfg.taskAmount)+'.':'Complete this task in the Kamaai Kendra app to help your friend earn +'+money(cfg.taskAmount)+'.')+'</p></div><span class="unified-task-reward">+'+money(cfg.taskAmount)+'</span></div><div class="unified-task-actions">'+btn(done?'Completed':cap?'Limit reached':hasExternalLink?'Go':'Open App',hasExternalLink?'novice-complete':'install-app','primary',!e.ok||cap||done,'data-task="'+esc(item.taskId)+'"')+'</div></article>';
+      }
+      const pt=TH.findProductTask(item.taskId);
+      const title=pt?.enTitle||(pt?('Complete a task on '+pt.product):'Complete featured task');
+      const isPending=latest?.status==='pending'&&latest?.task===item.taskId;
+      return '<article class="unified-task-card"><div class="unified-task-top"><span class="task-app-icon">'+iconText+'</span><div class="unified-task-info"><h4>'+esc(title)+'</h4><p>'+(isPending?'Waiting for confirmation…':'Complete this task to help your friend earn +'+money(cfg.taskAmount)+'.')+'</p></div><span class="unified-task-reward">+'+money(cfg.taskAmount)+'</span></div><div class="unified-task-actions">'+btn(isPending?'Pending…':cap?'Limit reached':'Go','submit-task','primary',!e.ok||cap||latest?.status==='pending','data-task="'+esc(item.taskId)+'"')+'</div></article>';
+    }).join('');
+
+    const statusBanner=cap?'You have completed all '+cfg.taskCap+' task helps for your friend!':fr.tgState==='service_error'?'Verification is temporarily unavailable. Please try again in a moment.':fr.tgState==='not_joined'&&activeStateId.h5Tasks==='tg_not_joined'?'Membership not detected yet. Join the channel and tap Verify.':latest?.status==='pending'?'Your task is being checked. Progress will update once confirmed.':'Complete any task below to help your friend earn +'+money(cfg.taskAmount)+' each time.';
+
+    return '<div class="h5-shell"><div class="h5-brand"><span class="brand-icon">k</span><span>Kamaai Kendra<span class="brand-sub">CASH SUPER REWARDS</span></span><span class="pill">'+count+' / '+cfg.taskCap+'</span></div><section class="h5-result"'+node('R-028')+'><span class="pill success">Signed up · Helped +'+money(regHelp)+'</span><h1>Keep helping your friend</h1><p>Task helps completed: <strong>'+count+' / '+cfg.taskCap+'</strong> · +'+money(cfg.taskAmount)+' per task</p>'+mark('R-028')+'</section><section class="card"'+node('R-009')+'><div class="row"><h3>Tasks to help your friend</h3>'+mark('R-009')+'</div><div class="notice'+(cap||fr.tgState==='service_error'||(activeStateId.h5Tasks==='tg_not_joined')?' warn':'')+'" style="margin-top:8px">'+esc(statusBanner)+'</div><div class="unified-task-list">'+allTaskCards+'</div>'+renderUnifiedOrders(orders)+'</section><section class="h5-entitlement"'+node('R-029')+'><span class="pill success">Your reward is unlocked</span><h2>Install Kamaai Kendra App to claim yours</h2><p>You have unlocked your own '+money(cfg.target)+' cash reward! Download and sign in to the Kamaai Kendra app to activate it.</p>'+btn('Install / Open Kamaai Kendra','install-app','primary gold')+mark('R-029')+'</section><p class="h5-disclaimer">Your own reward timer starts only when you activate it in the Kamaai Kendra app.</p></div>';
+  }
+
+  function renderH5Install(){
+    const fr=ensureRegisteredFriendForTasks();
+    const ent=fr.userId?s.giftEntitlements[fr.userId]:null;
+    return productHeader('Get Kamaai Kendra','R-030',false)+'<div class="screen-content"><section class="card center" data-rule="R-030"><div class="status-icon">K</div><span class="pill success">Your cash reward is ready</span><h2 style="margin-top:14px">Open Kamaai Kendra to activate</h2><p class="small muted">Sign in with your new account in the Kamaai Kendra app to activate your '+money(currentCfg().target)+' cash reward.</p><div class="receipt-grid"><span>Account</span><strong>'+esc(fr.phone||'+91 9876543210')+'</strong><span>Reward status</span><strong>'+(ent?.opened?'Active in app':'Ready to activate')+'</strong><span>Timer</span><strong>'+(ent?.opened?'Running':'Not started')+'</strong></div><div class="h5-download-card"><div class="task-app-icon">K</div><div><b>Kamaai Kendra</b><small>Official Android App</small></div></div>'+btn(ent?.opened?'Open Kamaai Kendra':'Download & Sign in','app-login','primary gold')+btn('Back to tasks','h5-back','small-link')+mark('R-030')+'</section></div>';
+  }
+
+  function renderPersonalPopup(){
+    const fr=ensureRegisteredFriendForTasks();
+    const packet=fr?.userId?E.packetFor(s,fr.userId,s.cycle):null;
+    return '<div class="popup-scene"><div class="popup-home-background" aria-hidden="true" inert>'+renderHome(true)+'</div><div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="personal-gift-title"><div class="gift-modal" data-rule="R-031"><button class="close-modal" data-action="close-personal-popup" aria-label="Close popup">×</button><div class="reward-coin" aria-hidden="true"></div><p class="product-label">CASH SUPER REWARDS</p><h2 id="personal-gift-title">'+(packet?'Your reward is active':'You have a '+money(currentCfg().target)+' cash reward!')+'</h2><p>'+(packet?'Your countdown is running. Invite friends to reach '+money(currentCfg().target)+'.':'Activate now to get '+money(currentCfg().initial)+' starting progress and start your countdown.')+'</p>'+(packet?btn('View my reward','my-packet','primary gold'):btn('Activate my reward','open-own','primary gold'))+mark('R-031')+'</div></div></div>';
+  }
+
+  /* === 03 运营后台（中文） === */
+  function adminWrap(content){
+    return '<div class="admin-shell"><div class="admin-top"><strong>Kamaai Kendra <span style="font-weight:400;font-size:9px">/ 运营工作台</span></strong><span>现金超级送 / '+esc(titles.admin[scene])+'</span></div><div class="admin-content"><section class="operator-context" data-rule="R-035"><label>当前运营商 <select id="admin-operator" aria-label="当前运营商">'+operatorOptions()+'</select></label><p>配置、活动周期、参与记录、发奖及统计仅属于当前运营商。</p>'+mark('R-035')+'</section>'+content+'</div></div>';
+  }
+
+  function field(label,name,value,type='text',wide=false){
+    return '<label class="'+(wide?'wide':'')+'">'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+(type==='number'?'min="0" step="'+(['initial','target','registration','taskAmount'].includes(name)?'0.01':'1')+'"':'')+' required></label>';
+  }
   function localDate(v){const d=new Date(v+5.5*E.hour);return d.toISOString().slice(0,16);}
-  function renderTaskPicker(c){return '<section class="wide task-picker" aria-label="指定有效推广任务"><div class="row"><h3>指定有效推广任务（可选）</h3><span class="pill">已选择 '+c.tasks.length+' 项</span></div><p>来源：推广产品 → 奖励说明。TG 入群任务使用下方现有新手任务配置，可只开 TG 任务，也可同时选择推广任务。</p><div class="row"><label style="flex:1">推广产品<select id="task-product"><option value="all">全部产品</option>'+[...new Map(catalog.map(t=>[t.productId,t])).values()].map(t=>'<option value="'+t.productId+'" '+(taskProduct===String(t.productId)?'selected':'')+'>'+esc(t.product)+' · ID '+t.productId+'</option>').join('')+'</select></label><label style="flex:1">搜索已有任务<input id="task-query" type="search" value="'+esc(taskQuery)+'" placeholder="产品、事件或描述"></label></div><div class="task-catalog-list">'+catalog.map(t=>'<label class="task-catalog-row" data-product-id="'+t.productId+'" data-search="'+esc([t.product,t.code,t.name,t.event,t.description].join(' ').toLowerCase())+'"><input type="checkbox" name="tasks" value="'+esc(t.key)+'" '+(c.tasks.includes(t.key)?'checked':'')+'><span class="task-catalog-info"><strong>'+esc(t.product)+' · '+esc(t.name)+'</strong><small>产品 ID '+t.productId+' · '+esc(t.code)+' · '+esc(t.operator)+'</small><code>'+esc(t.event)+'</code><small>原任务奖励 '+esc(t.value)+' · 发奖范围：'+esc(t.scope)+'</small><small>'+esc(t.description)+'</small></span></label>').join('')+'</div><p id="task-catalog-empty" hidden>未找到匹配的已有任务。</p><p class="task-selection-summary">已选择：'+c.tasks.map(id=>esc(taskNames[id]||id)).join('、')+'</p><p>原任务奖励仅供核对，红包每次任务助力金额仍使用本活动配置。原任务的首笔要求不被本活动覆盖。</p><p>以上为 2026-11-26 测试后台只读核对的两个产品样例，非全量任务列表；选择键不是后台任务编号。</p></section>';}
-  function filterTaskPicker(){let visible=0;document.querySelectorAll('.task-catalog-row').forEach(el=>{el.hidden=!((taskProduct==='all'||el.dataset.productId===taskProduct)&&el.dataset.search.includes(taskQuery.toLowerCase()));if(!el.hidden)visible++;});const empty=$('#task-catalog-empty');if(empty)empty.hidden=visible>0;}
-  function renderActivities(){const items=activityList(),enabled=items.find(a=>a.state.config.activityEnabled),readonly=adminAccess==='readonly';return adminWrap('<div class="admin-title"><div><h2>现金超级送 · 活动列表</h2><p>'+esc(operators.find(o=>o.id===s.operatorId)?.name||s.operatorId)+' · '+items.length+' 个活动</p></div><button type="button" class="primary" data-action="activity-add" '+(readonly?'disabled':'')+'>＋ 新增活动</button></div><div class="notice">每个运营商同一时间只能开启一个活动；开启其他活动前，需手动关闭当前活动。</div><section class="admin-card" data-rule="R-020"><div class="row"><h3>活动周期规则</h3>'+mark('R-020')+'</div><p>活动结束停止新开红包；已开启的奖励按个人助力和领取时限结算。新活动使用自身周期和配置。</p></section><section class="admin-card" data-rule="R-036"><div class="row"><h3>活动管理</h3>'+mark('R-036')+'</div><div class="table-scroll"><table class="data-table activity-list-table"><thead><tr><th>活动名称 / ID</th><th>状态</th><th>活动时间（IST）</th><th>奖励配置</th><th>任务配置</th><th>参与数据</th><th>操作</th></tr></thead><tbody>'+items.map(item=>{const c=item.state.config,st=item.state,has=activityHasRecords(item),packets=E.allPackets(st);return '<tr><td><strong>'+esc(item.name)+'</strong><br><small>'+esc(item.id)+' · '+esc(st.operatorId)+'</small></td><td data-rule="R-034"><span class="pill '+(c.activityEnabled?'success':'warn')+'">'+(c.activityEnabled?'已开启':E.admitted(st)?'已关闭':'未开启')+'</span><button type="button" role="switch" class="activity-switch '+(c.activityEnabled?'on':'off')+'" data-action="activity-toggle" data-id="'+esc(item.id)+'" aria-checked="'+String(!!c.activityEnabled)+'" aria-label="'+(c.activityEnabled?'关闭':'开启')+'活动" '+(readonly?'disabled':'')+'><span></span></button></td><td>'+date(c.start,false)+'<br>至 '+date(c.end,false)+'</td><td>开包 '+money(c.initial)+'<br>目标 '+money(c.target)+'<br>注册 '+money(c.registration)+' · 任务 '+money(c.taskAmount)+'</td><td>任务上限 '+c.taskCap+' 次<br>'+c.tasks.length+' 项推广任务 · TG '+(c.tgTaskEnabled?'开启':'关闭')+'</td><td>'+packets.length+' 个红包<br>'+st.friends.filter(f=>f.registered).length+' 位注册好友 · '+packets.filter(p=>p.payout).length+' 笔领取</td><td><div class="activity-actions">'+btn('编辑','activity-edit','inline-button',readonly,'data-id="'+esc(item.id)+'"')+btn('删除','activity-delete','inline-button danger-link',readonly||has,'data-id="'+esc(item.id)+'" title="'+(has?'已有业务记录，不能删除':'删除活动')+'"')+(has?'<small class="delete-block-hint">有业务记录，禁止删除</small>':'')+'</div></td></tr>';}).join('')+'</tbody></table></div>'+(!items.length?'<div class="table-empty">当前运营商暂无活动，请新增活动。</div>':'')+'</section>');}
-  function renderConfig(){const c=s.config,item=selectedActivity(),isNew=creatingActivity;return adminWrap('<div class="admin-title"><div><h2>'+(isNew?'新增活动':'编辑活动配置')+'</h2><p>'+esc(operators.find(o=>o.id===s.operatorId)?.name||s.operatorId)+' · '+(isNew?'填写活动规则':'活动 '+esc(item.id))+'</p></div>'+btn('返回活动列表','activity-cancel','secondary')+'</div><form id="config-form" novalidate><section class="admin-card"'+node('R-014')+'><div class="row"><h3>活动配置 '+tag(isNew?'新增':'修改')+'</h3>'+mark('R-014')+'</div><p style="margin-bottom:13px">以下均为演示配置。保存后新开红包使用新值，已有红包保留登记时规则。</p>'+(configError?'<div id="config-error" class="config-error" role="alert">'+esc(configError)+'</div>':'<div id="config-error" class="config-error" role="alert" hidden></div>')+'<fieldset style="border:0;padding:0;margin:0" '+(adminAccess==='readonly'?'disabled':'')+'><div class="admin-config-grid">'+field('活动名称','name',c.name,'text',true)+field('开始时间（IST）','start',localDate(c.start),'datetime-local')+field('结束时间（IST）','end',localDate(c.end),'datetime-local')+field('开包初始金额（₹）','initial',c.initial/100,'number')+field('领取目标金额（₹）','target',c.target/100,'number')+field('注册助力金额（₹）','registration',c.registration/100,'number')+field('每次任务助力（₹）','taskAmount',c.taskAmount/100,'number')+field('每位好友任务助力上限（次/期）','taskCap',c.taskCap,'number')+field('弹窗间隔（分钟）','popupMinutes',c.popupMinutes,'number')+field('助力期（小时）','helpHours',c.helpHours,'number')+field('助力结束后领取时长（小时）','claimHours',c.claimHours,'number')+renderTaskPicker(c)+'<div class="wide tg-task-config" data-rule="R-021"><label><input type="checkbox" name="tgTaskEnabled" '+(c.tgTaskEnabled?'checked':'')+'> 开启“加入 Telegram 频道”新手任务助力</label><p class="tiny muted">沿用 Kama 现有新手任务与 Telegram 机器人频道配置，不在现金活动中重复配置频道或任务自身奖励。任务助力金额和次数上限按本活动设置。</p>'+mark('R-021')+'</div></div></fieldset><div class="save-row"'+node('R-015')+'><span>'+(activityHasRecords(item||{state:s})?'已有活动记录保留活动配置快照。':'新开红包将按当前保存规则登记。')+mark('R-015')+'</span><button type="submit" class="primary" '+(adminAccess==='readonly'?'disabled':'')+'>保存活动配置</button></div></section></form><div class="notice">功能上线资格分界：'+date(c.launch)+' IST（演示值）。正式时间由实施填写，业务时区沿用 Kama 现有规则。</div>');}
+
+  function renderTaskRowEditor(){
+    const enabledNovice=TH.enabledNoviceTasks(s.operatorId);
+    const enabledProduct=TH.enabledProductTasks();
+    const products=[...new Map(enabledProduct.map(p=>[p.productId,{productId:p.productId,product:p.product,code:p.code}])).values()];
+    const chosenNovice=new Set(draftTaskRows.filter(r=>r.type==='novice'&&r.taskId).map(r=>r.taskId));
+    const chosenProduct=new Set(draftTaskRows.filter(r=>r.type==='product'&&r.taskId).map(r=>r.taskId));
+    const readonly=adminAccess==='readonly';
+
+    const rowsHtml=draftTaskRows.length?draftTaskRows.map((row,idx)=>{
+      const isNovice=row.type==='novice';
+      let selectFieldsHtml='';
+      if(isNovice){
+        const optionsHtml='<option value="">请选择已开启的新手任务</option>'+enabledNovice.map(nt=>{
+          const dup=chosenNovice.has(nt.key)&&row.taskId!==nt.key;
+          return '<option value="'+esc(nt.key)+'" '+(row.taskId===nt.key?'selected':'')+' '+(dup?'disabled':'')+'>ID '+nt.id+' · '+esc(nt.taskKey)+' · '+esc(nt.title)+(dup?'（已添加）':'')+'</option>';
+        }).join('');
+        selectFieldsHtml='<select class="task-row-select" data-task-row-select="'+idx+'" aria-label="选择新手任务" '+(readonly?'disabled':'')+'>'+optionsHtml+'</select>';
+      }else{
+        const selectedProdId=row.productId?String(row.productId):'';
+        const prodSelectHtml='<select class="task-row-product" data-task-row-product="'+idx+'" aria-label="选择三方产品" '+(readonly?'disabled':'')+'><option value="">请选择三方产品</option>'+products.map(p=>'<option value="'+p.productId+'" '+(selectedProdId===String(p.productId)?'selected':'')+'>'+esc(p.product)+' (ID '+p.productId+')</option>').join('')+'</select>';
+        const prodEvents=selectedProdId?enabledProduct.filter(pt=>String(pt.productId)===selectedProdId):[];
+        const eventOptionsHtml='<option value="">'+(selectedProdId?'请选择已开启的产品事件':'请先选择三方产品')+'</option>'+prodEvents.map(pt=>{
+          const dup=chosenProduct.has(pt.key)&&row.taskId!==pt.key;
+          return '<option value="'+esc(pt.key)+'" '+(row.taskId===pt.key?'selected':'')+' '+(dup?'disabled':'')+'>'+esc(pt.name)+' ['+esc(pt.event)+']'+(dup?'（已添加）':'')+'</option>';
+        }).join('');
+        const eventSelectHtml='<select class="task-row-select" data-task-row-select="'+idx+'" aria-label="选择产品事件" '+(readonly||!selectedProdId?'disabled':'')+'>'+eventOptionsHtml+'</select>';
+        selectFieldsHtml=prodSelectHtml+eventSelectHtml;
+      }
+
+      let metaHtml='';
+      if(isNovice&&row.taskId){
+        const nt=TH.findNoviceTask(row.taskId);
+        if(nt)metaHtml='<div class="task-row-meta"><span>来源：平台运营 → 分销活动 → 新手任务（'+esc(nt.operator)+'）</span><span>状态：<strong>正常</strong></span><span>原奖励 '+esc(nt.rewardAmount)+'</span>'+(nt.link?'<span>链接 <code>'+esc(nt.link)+'</code></span>':'')+'<span>'+esc(nt.remark)+'</span></div>';
+      }else if(!isNovice&&row.taskId){
+        const pt=TH.findProductTask(row.taskId);
+        if(pt)metaHtml='<div class="task-row-meta"><span>来源：推广产品 → 奖励说明</span><span>产品 <strong>'+esc(pt.product)+'</strong></span><span>状态：<strong>已开启</strong></span><span>事件 <code>'+esc(pt.event)+'</code></span><span>原任务奖励 '+esc(pt.value)+'</span></div>';
+      }
+
+      return '<div class="task-row-item" data-task-row-index="'+idx+'"><div class="task-row-controls'+(isNovice?'':' has-product')+'"><span class="task-row-index">#'+(idx+1)+'</span><select class="task-row-type" data-task-row-type="'+idx+'" aria-label="任务类型" '+(readonly?'disabled':'')+'><option value="novice" '+(isNovice?'selected':'')+'>新手任务</option><option value="product" '+(!isNovice?'selected':'')+'>三方产品任务</option></select>'+selectFieldsHtml+'<button type="button" class="task-row-remove" data-action="task-row-remove" data-index="'+idx+'" '+(readonly?'disabled':'')+'>删除</button></div>'+metaHtml+'</div>';
+    }).join(''):'<div class="task-rows-empty">暂未添加指定推广任务，请点击下方「＋ 添加任务」至少添加 1 条。</div>';
+
+    return '<section class="wide task-rows-section" aria-label="指定推广任务配置" data-rule="R-021"><div class="task-rows-head"><div><h3>指定推广任务（动态增行） '+mark('R-021')+'</h3></div><span class="pill">已配置 '+draftTaskRows.filter(r=>r.taskId).length+' 项</span></div><p class="task-rows-sub">每添加一个任务新增一行：先选类型（<strong>新手任务</strong> / <strong>三方产品任务</strong>）。选<strong>新手任务</strong>时仅列「平台运营 → 分销活动 → 新手任务」中<strong>状态=正常</strong>的记录（当前运营商：'+esc(TH.noviceSourceLabel(s.operatorId))+'），同一新手任务不可重复添加；选<strong>三方产品任务</strong>时先选产品再选该产品下已开启的事件，同一产品同一事件不可重复添加。</p><div class="task-rows-list" id="task-rows-list">'+rowsHtml+'</div><div class="task-rows-footer"><button type="button" class="task-add-btn" data-action="task-row-add" '+(readonly?'disabled':'')+'>＋ 添加任务</button><span class="tiny muted">所有任务共用活动外层的“每次任务助力金额”和“每位好友任务助力上限”；C 端好友页统一包装展示。</span></div></section>';
+  }
+
+  function renderActivities(){
+    const items=emptyPreview.activities?[]:activityList(),readonly=adminAccess==='readonly';
+    return adminWrap('<div class="admin-title"><div><h2>现金超级送 · 活动列表</h2><p>'+esc(operators.find(o=>o.id===s.operatorId)?.name||s.operatorId)+' · '+items.length+' 个活动</p></div><button type="button" class="primary" data-action="activity-add" '+(readonly?'disabled':'')+'>＋ 新增活动</button></div><div class="notice">每个运营商同一时间只能开启一个活动；开启其他活动前，需手动关闭当前活动。</div><section class="admin-card" data-rule="R-020"><div class="row"><h3>活动周期规则</h3>'+mark('R-020')+'</div><p>活动结束停止新开红包；已开启的奖励按个人助力和领取时限结算。新活动使用自身周期和配置。</p></section><section class="admin-card" data-rule="R-036"><div class="row"><h3>活动管理</h3>'+mark('R-036')+'</div><div class="table-scroll"><table class="data-table activity-list-table"><thead><tr><th>活动名称 / ID</th><th>状态</th><th>活动时间（IST）</th><th>奖励配置</th><th>任务配置</th><th>参与数据</th><th>操作</th></tr></thead><tbody>'+items.map(item=>{
+      const c=item.state.config,st=item.state,has=activityHasRecords(item),packets=E.allPackets(st);
+      E.normalizeConfigTasks(c);
+      const noviceCnt=(c.taskItems||[]).filter(x=>x.type==='novice').length;
+      const prodCnt=(c.taskItems||[]).filter(x=>x.type==='product').length;
+      return '<tr><td><strong>'+esc(item.name)+'</strong><br><small>'+esc(item.id)+' · '+esc(st.operatorId)+'</small></td><td data-rule="R-034"><span class="pill '+(c.activityEnabled?'success':'warn')+'">'+(c.activityEnabled?'已开启':E.admitted(st)?'已关闭':'未开启')+'</span><button type="button" role="switch" class="activity-switch '+(c.activityEnabled?'on':'off')+'" data-action="activity-toggle" data-id="'+esc(item.id)+'" aria-checked="'+String(!!c.activityEnabled)+'" aria-label="'+(c.activityEnabled?'关闭':'开启')+'活动" '+(readonly?'disabled':'')+'><span></span></button></td><td>'+date(c.start,false)+'<br>至 '+date(c.end,false)+'</td><td>开包 '+money(c.initial)+'<br>目标 '+money(c.target)+'<br>注册 '+money(c.registration)+' · 任务 '+money(c.taskAmount)+'</td><td>上限 '+c.taskCap+' 次<br>'+noviceCnt+' 项新手任务 · '+prodCnt+' 项三方任务</td><td>'+packets.length+' 个红包<br>'+st.friends.filter(fr=>fr.registered).length+' 位注册好友 · '+packets.filter(p=>p.payout).length+' 笔领取</td><td><div class="activity-actions">'+btn('编辑','activity-edit','inline-button',readonly,'data-id="'+esc(item.id)+'"')+btn('删除','activity-delete','inline-button danger-link',readonly||has,'data-id="'+esc(item.id)+'" title="'+(has?'已有业务记录，不能删除':'删除活动')+'"')+(has?'<small class="delete-block-hint">有业务记录，禁止删除</small>':'')+'</div></td></tr>';
+    }).join('')+'</tbody></table></div>'+(!items.length?'<div class="table-empty">当前运营商暂无活动，请点击右上角「＋ 新增活动」。</div>':'')+'</section>');
+  }
+
+  function renderConfig(){
+    const c=s.config,item=selectedActivity(),isNew=creatingActivity;
+    return adminWrap('<div class="admin-title"><div><h2>'+(isNew?'新增活动':'编辑活动配置')+'</h2><p>'+esc(operators.find(o=>o.id===s.operatorId)?.name||s.operatorId)+' · '+(isNew?'填写活动规则并添加指定任务':'活动 '+esc(item?.id||'—'))+'</p></div>'+btn('返回活动列表','activity-cancel','secondary')+'</div><form id="config-form" novalidate><section class="admin-card"'+node('R-014')+'><div class="row"><h3>活动配置 '+tag(isNew?'新增':'修改')+'</h3>'+mark('R-014')+'</div><p style="margin-bottom:13px">保存后新开红包使用新配置，已开红包保留登记时规则快照。</p><div id="config-error" class="config-error" role="alert"'+(configError?'':' hidden')+'>'+esc(configError)+'</div><fieldset style="border:0;padding:0;margin:0" '+(adminAccess==='readonly'?'disabled':'')+'><div class="admin-config-grid">'+field('活动名称','name',c.name,'text',true)+field('开始时间（IST）','start',localDate(c.start),'datetime-local')+field('结束时间（IST）','end',localDate(c.end),'datetime-local')+field('开包初始金额（₹）','initial',c.initial/100,'number')+field('领取目标金额（₹）','target',c.target/100,'number')+field('注册助力金额（₹）','registration',c.registration/100,'number')+field('每次任务助力（₹）','taskAmount',c.taskAmount/100,'number')+field('每位好友任务助力上限（次/期）','taskCap',c.taskCap,'number')+field('弹窗间隔（分钟）','popupMinutes',c.popupMinutes,'number')+field('助力期（小时）','helpHours',c.helpHours,'number')+field('助力结束后领取时长（小时）','claimHours',c.claimHours,'number')+renderTaskRowEditor()+'</div></fieldset><div class="save-row"'+node('R-015')+'><span>'+(activityHasRecords(item||{state:s})?'已有活动记录保留活动配置快照。':'新开红包将按当前保存规则登记。')+mark('R-015')+'</span><button type="submit" class="primary" '+(adminAccess==='readonly'?'disabled':'')+'>保存活动配置</button></div></section></form><div class="notice">功能上线资格分界：'+date(c.launch)+' IST（演示值）。正式时间由实施填写，业务时区沿用 Kama 现有规则。</div>');
+  }
+
   function allPackets(){return E.allPackets(s);}
-  function filteredEvents(){return s.events.filter(x=>(recordType==='all'||x.type===recordType)&&(!recordFilter||[x.friend,x.message,x.ref,x.type].some(v=>String(v||'').toLowerCase().includes(recordFilter.toLowerCase()))));}
-  function renderRecords(){const events=filteredEvents();return adminWrap('<div class="admin-title"><div><h2>参与与助力记录 '+tag('修改')+'</h2><p>当前活动：'+esc(selectedActivity()?.name||'—')+' · 记录红包参与、任务提交、回传与助力结果</p></div>'+mark('R-016')+'</div><section class="admin-card"'+node('R-016')+'><div class="row"><input id="record-search" class="filter-input" aria-label="搜索好友、单号或记录" placeholder="搜索好友、单号或记录" value="'+esc(recordFilter)+'"><select id="record-type" class="filter-input" aria-label="筛选记录类型"><option value="all">全部记录</option><option value="registration" '+(recordType==='registration'?'selected':'')+'>注册助力</option><option value="task" '+(recordType==='task'?'selected':'')+'>任务助力</option><option value="submit" '+(recordType==='submit'?'selected':'')+'>任务提交</option><option value="not-counted" '+(recordType==='not-counted'?'selected':'')+'>未计入助力</option></select>'+btn('查询','filter','quiet')+'</div><div class="table-scroll" style="margin-top:12px"><table class="data-table"><thead><tr><th>记录 / 周期</th><th>好友</th><th>类型与结果</th><th>实际金额</th><th>操作</th></tr></thead><tbody>'+events.map(x=>'<tr><td>'+esc(x.id)+' · 第'+x.cycle+'期<br><small>'+date(x.at,false)+' IST</small></td><td>'+esc(x.friend||'发起人 A')+'</td><td>'+esc(x.message)+'<br><small>'+esc(x.ref||'—')+'</small></td><td>'+(x.amount?money(x.amount):'—')+'</td><td>'+btn('详情','record-detail','inline-button',false,'data-id="'+x.id+'"')+'</td></tr>').join('')+'</tbody></table></div>'+(!events.length?'<div class="table-empty">暂无符合条件的记录，请先演示开包与好友助力。</div>':'')+(recordDetail?'<div class="record-detail">'+esc(recordDetail)+'</div>':'')+'</section><section class="admin-card"><h3>好友归属</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>好友</th><th>邀请发起人</th><th>归属周期</th><th>任务助力次数</th></tr></thead><tbody>'+s.friends.filter(x=>x.registered).map(x=>'<tr><td>'+esc(x.id)+'</td><td>'+esc(x.sponsor)+'</td><td>第 '+x.cycle+' 期</td><td>'+x.taskCount+'</td></tr>').join('')+'</tbody></table></div></section>');}
-  function renderRewards(){const packets=allPackets().filter(p=>p.payout);return adminWrap('<div class="admin-title"><div><h2>发奖记录 '+tag('修改')+'</h2><p>当前活动：'+esc(selectedActivity()?.name||'—')+' · 领取请求与钱包到账结果分开核对</p></div>'+mark('R-017')+'</div><section class="admin-card"'+node('R-017')+'><div class="table-scroll"><table class="data-table"><thead><tr><th>领取单 / 红包</th><th>金额</th><th>钱包状态</th><th>流水与操作</th></tr></thead><tbody>'+packets.map(p=>'<tr><td>'+esc(p.payout.id)+'<br><small>'+esc(p.id)+' · 第'+p.cycle+'期</small></td><td>'+money(p.payout.amount)+'</td><td><span class="pill '+(p.payout.status==='paid'?'success':'warn')+'">'+(p.payout.status==='paid'?'已到账':p.payout.status==='error'?'待核对':'确认中')+'</span><br><small>'+date(p.payout.requestedAt,false)+'</small></td><td>'+esc(p.payout.walletId||'暂无钱包流水')+'<br>'+btn('查看原单','reward-detail','inline-button',false,'data-id="'+p.id+'"')+'</td></tr>').join('')+'</tbody></table></div>'+(!packets.length?'<div class="table-empty">暂无领取单。达标申请领取后，此处展示原单与钱包回执。</div>':'')+'</section><div class="notice">不新增提现规则。钱包超时需核对原单，重复点击或刷新不得新增发奖。</div>'+(recordDetail?'<div class="record-detail">'+esc(recordDetail)+'</div>':''));}
-  function renderStats(){const ps=allPackets(),helps=ps.flatMap(p=>p.helps),reg=s.friends.filter(x=>x.registered&&x.kind==='new').length,task=helps.filter(h=>h.kind==='task'),users=new Set(task.map(h=>h.friend)).size,qualified=ps.filter(p=>p.progress>=p.config.target).length,claimed=ps.filter(p=>p.payout).length,paid=ps.filter(p=>p.payout?.status==='paid'),total=paid.reduce((n,p)=>n+p.payout.amount,0),cards=[['邀请注册人数',reg,'通过本演示邀请注册'],['任务助力人数',users,'按好友去重'],['任务助力次数',task.length,'有效且实际计入'],['达标红包数',qualified,'目标进度已完成'],['已申请领取',claimed,'包含钱包确认中'],['实际到账金额',money(total),'以钱包成功回执为准']];return adminWrap('<div class="admin-title"><div><h2>活动效果统计 '+tag('修改')+'</h2><p>当前活动：'+esc(selectedActivity()?.name||'—')+' · 本次演示产生的各期记录汇总</p></div>'+mark('R-018')+'</div><div'+node('R-018')+'><div class="stat-grid">'+cards.map(([label,n,desc])=>'<div class="stat-card"><span>'+label+'</span><strong>'+n+'</strong><small>'+desc+'</small></div>').join('')+'</div><section class="admin-card"><h3>红包领取流程</h3>'+[['开红包',ps.length],['达到目标',qualified],['申请领取',claimed],['钱包到账',paid.length]].map(([label,n])=>'<div class="bar-row"><span>'+label+'</span><div class="bar-track"><i style="width:'+(ps.length?n/ps.length*100:0)+'%"></i></div><strong>'+n+'</strong></div>').join('')+'</section><section class="admin-card"><h3>两类助力构成</h3><div class="row"><p>注册助力 <strong>'+helps.filter(h=>h.kind==='registration').length+'</strong> 次</p><p>任务助力 <strong>'+task.length+'</strong> 次</p></div><p>人数与次数分开展示；同一任务重复有效完成可贡献多次。</p></section></div>');}
-  function renderRules(){const old=$('#rules-list').scrollTop;$('#rules-count').textContent=R.length;$('#rules-list').innerHTML=R.map(r=>'<article class="rule-card'+(selectedRule===r.id?' selected':'')+'" id="rule-'+r.id+'" data-rule-target="'+r.id+'" tabindex="0" role="button" aria-label="定位 '+r.id+' '+esc(r.title)+'"><header><span class="rule-id">'+r.id+'</span><span class="rule-change">'+r.change+'</span></header><h3>'+esc(r.title)+'</h3><p>'+esc(r.body)+'</p></article>').join('');$('#rules-list').scrollTop=old;}
-  function demoButton(text,action,disabled=false,extra=''){return btn(text,action,'demo-btn',disabled,extra);}
-  function renderDemo(){const pending=s.orders.filter(o=>o.status==='pending'),last=s.orders.at(-1),friends=s.friends.map(fr=>'<option value="'+fr.id+'" '+(fr.id===s.activeFriend?'selected':'')+'>'+esc(fr.name)+' · '+(fr.kind==='old'?'上线前账号':fr.kind==='previous'?'此前周期好友':fr.kind==='other'?'归属其他人':fr.registered?'本期已注册':'未注册')+'</option>').join('');$('#demo-controls').innerHTML='<div class="demo-content"><div class="demo-row"><span class="demo-label">账号归属模拟</span><select id="demo-operator" aria-label="演示账号所属运营商">'+operatorOptions()+'</select><span class="tiny muted">切换不同运营商账号，仅供评审；用户无需选择。邀请注册继承当前邀请人的归属。</span></div>'+(scene==='popup'?'<p class="tiny muted" style="margin:0">独立弹窗场景用于查看样式与操作，不消耗频控计时；点击“重新打开 App”验证实际触发间隔。</p>':'')+'<div class="demo-row"><span class="demo-label">时间推进</span>'+demoButton('+1 小时','hour')+demoButton('到助力截止','help-end',!s.packet)+demoButton('到领取截止','claim-end',!s.packet)+demoButton('整体档期结束','campaign-end')+demoButton('重新打开 App','reopen')+'</div><div class="demo-row"><span class="demo-label">好友身份</span><select id="demo-friend" aria-label="选择演示好友">'+(friends||'<option value="">暂无好友</option>')+'</select>'+demoButton('下一位新好友','new-friend')+demoButton('上线前账号','old-friend')+demoButton('此前周期好友','previous-friend')+demoButton('归属其他人','other-friend')+'</div><div class="demo-row"><span class="demo-label">H5注册模拟</span><select id="h5-register-result" aria-label="H5注册返回结果"><option value="success">注册成功</option><option value="network">注册服务失败</option></select><span class="demo-label">TG 验群模拟</span><select id="tg-outcome" aria-label="TG 机器人验证结果"><option value="joined">机器人确认已入群</option><option value="not_joined">尚未入群</option><option value="service_error">验证服务暂不可用</option></select>'+demoButton('验证当前好友','tg-check-demo')+'<span class="tiny muted">模拟现有 Telegram 机器人结果</span></div><div class="demo-row"><span class="demo-label">任务回传</span><select id="callback-order" aria-label="选择任务回传单号">'+(pending.length?pending.map(o=>'<option value="'+o.id+'">'+esc(o.id)+' · '+esc(o.friend)+'</option>').join(''):'<option value="">暂无待确认任务</option>')+'</select>'+demoButton('成功回传','callback-success',!pending.length)+demoButton('失败回传','callback-fail',!pending.length)+demoButton('重复回传','callback-repeat',!last)+'</div><div class="demo-row"><span class="demo-label">钱包回执</span>'+demoButton('确认到账','wallet-success',!s.packet?.payout)+demoButton('钱包超时','wallet-fail',!s.packet?.payout)+demoButton('模拟网络失败','network')+'<span class="demo-label" style="margin-left:9px">快速场景</span><select id="preset" aria-label="加载演示场景"><option value="">选择场景（重置数据）</option value="progress">助力中 / 含一次任务助力</option><option value="ready">提前达标待领取</option><option value="pending">领取处理中</option><option value="paid">钱包已到账</option><option value="expired">助力截止未达标</option><option value="claimExpired">达标但领取过期</option></select></div><div class="demo-row"><span class="demo-label">周期演示</span>'+demoButton('新一期活动','new-cycle')+'<span class="tiny muted">第 '+s.cycle+' 期 · 当前 '+stName[E.status(s)]+' · 参数均为演示值</span>'+(role==='admin'?'<select id="admin-access" aria-label="后台演示权限"><option value="operator" '+(adminAccess==='operator'?'selected':'')+'>运营 · 可编辑</option><option value="readonly" '+(adminAccess==='readonly'?'selected':'')+'>数据分析 · 只读</option></select>':'')+'</div></div>';}
-  function annotateV3(){
-    const mappings={activities:{'R-035':'.operator-context','R-036':'.activity-list-table'},h5Landing:{'R-007':'.h5-hero p','R-008':'.h5-terms','R-011':'.h5-cta p','R-024':'.h5-hero'},h5Register:{'R-025':'.h5-register>p','R-027':'.h5-register'},h5Tasks:{'R-026':'.h5-result .pill','R-028':'.h5-result','R-010':'.h5-result>p','R-019':'.card .notice','R-022':'.h5-entitlement h2','R-023':'.h5-disclaimer','R-029':'.h5-entitlement','R-032':'.h5-entitlement p','R-033':'.h5-shell .section-heading'},h5Install:{'R-030':'.card'},personalPopup:{'R-031':'.gift-modal'}};
-    const map=mappings[scene]||{};for(const [id,selector]of Object.entries(map)){const el=document.querySelector(selector);if(el){el.dataset.rule=id;if(!el.querySelector('[data-rule-link="'+id+'"]'))el.insertAdjacentHTML('beforeend',mark(id));}}
-    document.querySelectorAll('#product-mount [data-rule-link]').forEach(el=>{const id=el.dataset.ruleLink;if(!document.querySelector('#product-mount [data-rule="'+id+'"]'))el.dataset.rule=id;});
+  function filteredEvents(){
+    if(emptyPreview.records)return [];
+    return s.events.filter(x=>(recordType==='all'||x.type===recordType)&&(!recordFilter||[x.friend,x.message,x.ref,x.type].some(v=>String(v||'').toLowerCase().includes(recordFilter.toLowerCase()))));
   }
-  function englishContent(html){html=html.replace(/第\s*(\d+)\s*期/g,'Cycle $1').replace(/(\d+)\s*笔/g,'$1 records');const dict={
-'好友邀请状态':'Invitation status','好友邀请':'Friend invitation','H5 活动介绍':'About this promotion','活动说明':'Promotion details','现金超级送':'Cash Super Rewards','还差 ':'Only ','现金奖励':'CASH REWARD','现金奖励':'cash gift','你的好友':'Your friend','邀请你':'invited you','加入 Kama':'Join Kama','活动注册':'Create account','创建 Kama 账号':'Create your Kama account','印度手机号':'Mobile number','短信验证码':'SMS code','设置密码':'Set a password','手机号（演示可不填）':'Mobile number (optional in demo)','验证码（演示可不填）':'Code (optional in demo)','获取验证码（可跳过）':'Get code (optional)','注册并立即助力':'Sign up & help now','返回活动说明':'Back to promotion details','演示不校验输入格式；正式注册沿用 Kama 认证规则。同一账号不重复登记助力。':'Demo only: input formats are not checked. Kama verification rules apply in production. One account can help only once.','注册成功将立即为 ':'After sign-up, you will immediately help ',' 记入一次注册助力，并为你记录本人红包资格。':' once, and receive your own gift eligibility.','活动注册':'Sign up','查看活动说明并注册':'View details & sign up','加入 Kama，新用户':'Join Kama','新用户加入，好友攒现金':'Join Kama and help your friend earn','加入 Kama，<br>一起拿红包奖励':'Join Kama<br>and earn cash rewards','完成注册自动为好友助力；加入 Telegram 频道或完成指定任务，还可继续增加好友的红包进度。':'Sign up to help your friend. Join the Telegram channel or complete selected tasks to help them earn more.','注册助力':'Sign-up help','任务助力每次 ':'Task help: ',' · TG 与推广任务共用 ':' · shared by Telegram and promoted tasks, up to ',' 次上限':' times','直接在 H5 注册 Kama':'Sign up for Kama on this page','无需先安装 App；注册成功后自动为邀请人助力一次。':'No app installation needed. Your sign-up will help your inviter once.','继续完成助力任务':'Complete more tasks','加入指定 TG 频道并通过机器人验证，或完成指定推广任务。':'Join the Telegram channel and pass bot verification, or complete a selected promotion task.','领取自己的红包资格':'Get your own gift','注册后同时获得个人红包资格；安装 App 登录后可打开红包、查看进度。':'You will also qualify for your own gift. Install and sign in to the app to open it and check progress.','邀请关系沿用当前邀请人；新一期需邀请新好友。':'Your inviter stays the same. A new campaign cycle requires new friends.','邀请人红包目标 ':'Your friend’s gift goal: ','；任务时限、具体条件及钱包提现规则以活动页展示与 Kama 钱包为准。':'. See the promotion page and Kama Wallet for task deadlines, terms and withdrawal rules.','该邀请红包已结束；你仍可注册 Kama 并取得本人红包资格。':'This invitation gift has ended. You can still sign up for Kama and qualify for your own gift.','注册后立即帮':'Sign up now to help','增加':' earn ','，也获得自己的红包资格。':' and qualify for your own gift.','立即注册并助力好友':'Sign up & help your friend','继续我的助力':'Continue helping','个人红包会在安装并登录 App 后显示；点击“打开红包”时才开始助力倒计时。':'Your gift will appear after you install and sign in to the app. The countdown starts when you tap “Open gift”.','活动奖励进入个人钱包；提现规则以 App 钱包为准。':'Rewards go to your Kama Wallet. Withdrawal terms are shown in the app.','同一账号不重复登记助力。':'One account can help only once.','注册成功':'Sign-up complete','注册成功 · ':'Signed up · ','已为好友助力':'helped your friend','继续帮':'Keep helping ','攒红包':' earn a gift','加入指定 Telegram 频道':'Join the Telegram channel','打开频道并加入。返回此页后由 Kama 现有机器人验证；只打开链接不算完成。':'Join the channel. Return here for verification by the Kama bot. Opening the link alone does not count.','打开频道':'Open Telegram','验证入群并助力':'Verify & help','重试验证':'Retry verification','指定推广任务':'Selected promotion tasks','完成后返回 H5，等待该任务的有效成功回传':'Return here after completing the task. We will wait for a valid success update.','等待任务回传':'Waiting for task update','次数已用完':'Limit reached','继续任务':'Continue task','去完成任务':'Start task','红包助力 +':'Gift help +','；原任务奖励另计。':'. The task’s own reward is separate.','任务记录':'Task history','已获得本人红包资格':'You qualify for your own gift','注册后将获得本人红包资格':'You will qualify for your own gift after sign-up','安装 Kama App，打开你的红包':'Install the Kama app to open your gift','注册与为好友助力已完成。你的个人红包暂不在 H5 展示进度；安装并登录后打开红包，才开始你的助力倒计时。':'You have signed up and helped your friend. Your own gift progress is available in the app, not on this page. Install and sign in, then open your gift to start its countdown.','安装 / 打开 Kama App':'Install / Open Kama','个人红包沿用同一期活动规则。H5 仅展示资格，不会提前开始计时。':'Your gift follows the same campaign rules. This page only shows eligibility; the countdown has not started.','安装 Kama App':'Install the Kama app','本人红包资格已获得':'You qualify for your own gift','请先注册获得资格':'Sign up to qualify','你的红包，在 App 等你':'Your gift is waiting in the app','安装并登录 Kama 后会弹出本人红包。点击打开才开始助力倒计时；关闭弹窗不会开始计时。':'Sign in to Kama to see your gift. The countdown starts only when you open it. Closing the popup will not start it.','注册账号':'Account','红包状态':'Gift status','助力倒计时':'Help countdown','尚未开始':'Not started','已在 App 打开':'Opened in app','已获得资格，待打开':'Eligible · waiting to open','待注册':'Not signed up','模拟安装完成并登录':'Demo: finish install & sign in','模拟打开 App 并登录':'Demo: open app & sign in','继续在 H5 为好友助力':'Continue helping your friend here','不会真实下载或安装，不发送登录请求。':'Demo only. No download or sign-in request is made.','你的红包已打开':'Your gift is open','你有一个待打开的现金奖励':'You have a cash gift to open','请先完成 H5 注册':'Sign up on this page first','你的助力倒计时正在进行。':'Your help countdown is running.','打开红包获得初始进度；现在才开始计算助力时间。':'Open the gift to get your starting progress. The countdown begins now.','个人红包资格未找到，请回到邀请 H5 完成注册。':'Gift eligibility not found. Return to the invitation page and sign up.','打开我的红包并开始倒计时':'Open my gift & start countdown','查看我的红包进度':'View my gift progress','返回注册 H5':'Back to sign-up','现金奖励':'cash gift','好友红包助力中':'Your friend’s gift is active','本期新用户注册，自动为好友增加 ':'New users help their friend with ','；完成指定任务还能继续助力。':'. Complete selected tasks to help more.','好友红包进度':'Friend’s gift progress','注册与助力结果':'Sign-up & help status','成为 Kama 新用户':'Become a new Kama user','注册成功，已自动帮好友增加 ':'You signed up and helped your friend with ','账号已注册。':'Account already registered.','注册助力状态以实际记录为准。':'Sign-up help status is based on the final record.','去完成指定任务':'View selected tasks','你仍可了解 Kama 的推广任务。':'You can still explore promoted tasks on Kama.','此账号不能贡献本期助力。':'This account is not eligible to help in this cycle.','注册成功自动计入助力，无需再次点击。':'Your sign-up help is credited automatically. No further action is needed.','当前红包已结束，不计助力。':'This gift has ended. No help will be credited.','注册 Kama':'Sign up for Kama','本期只接受新邀请注册好友的助力；此前周期好友不能向新一期贡献助力。':'Only newly invited friends can help in this cycle. Friends from earlier cycles cannot contribute.','两类助力均绑定邀请你注册的发起人。':'All help is credited to the person who invited you.','任务助力 ':'Task help ',' / ':' / ',' 次 · 每次 ':' times · ','，TG 与推广任务共用上限':' shared by Telegram and promoted tasks','加入指定 Telegram 频道 ':'Join the Telegram channel ','Kama 新手任务':'Kama welcome task','已完成并计入助力':'Verified and credited','尚未检测到入群':'Channel membership not detected','已打开频道，等待返回后验证':'Channel opened · return here to verify','验证服务暂不可用，可重试':'Verification unavailable · try again','已验证，等待记账':'Verified · waiting to be credited','已验证，但本次未记入助力':'Verified · help not credited','尚未验证入群':'Not verified','实际助力 +':'Help credited +','验证入群并助力':'Verify & help','完成后返回 H5，等待该任务的有效成功回传':'Return here after completing the task. We will wait for a valid success update.','原任务奖励另计':'The task’s own reward is separate','安装并登录后打开红包，才开始你的助力倒计时。':'Open your gift after installing and signing in to start the countdown.','H5 注册':'Sign up','H5 任务助力':'Task help','已为好友助力':'Helped your friend','本人红包资格':'Your gift eligibility','Cash Super Rewards':'Cash Super Rewards','活动页':'promotion page','演示不校验输入格式；正式注册沿用 Kama 认证规则':'Demo inputs are not validated. Production follows Kama sign-up rules','注册服务暂不可用，请重试；本次未创建账号或助力。':'Sign-up is unavailable. Try again. No account or help was created.','此手机号已注册，请使用原账号登录，不重复计助力。':'This number is already registered. Sign in to your existing account. Help will not be counted twice.'};delete dict['增加'];delete dict['注册成功'];delete dict['增加'];Object.assign(dict,{
-'注册成功将立即为 ':'After sign-up, you will immediately help ','本人红包资格。':'eligibility for your own gift.','现金':'cash','Cash Super Rewards':'Cash Super Rewards','CASH REWARDS · 好友邀请活动':'CASH REWARDS · Friend invitation','发起人':'Inviter','注册后可为邀请人贡献一次注册助力，再继续完成任务。':'Sign up here to help your inviter once, then continue with tasks.','请先在 H5 完成注册，注册后可为邀请人贡献一次注册助力，再继续完成任务。':'Sign up here to help your inviter once, then continue with tasks.','注册并继续助力':'Sign up & continue helping','尚未获得资格':'Not eligible yet','安装及登录承接 · 本地演示':'Install & sign in · demo','邀请新好友，领取现金':'Invite new friends and earn cash','本期领取目标':'Claim goal this cycle','开包获得初始进度 ':'Open the gift to get starting progress ','。攒满 ':'Reach ',' 后可领取到个人钱包。':' to claim in your Kama Wallet.','开红包，开始攒现金':'Open gift & start earning','新好友注册':'New friend signs up','自动计入一次':'Credited once automatically','指定任务成功':'Selected task completed','每位好友最多 ':'Up to ',' 次':' times','本期每个账号只有一个红包，初始进度不等于钱包余额。':'One gift per account this cycle. Starting progress is not your wallet balance.','邀请本期新好友注册自动增加进度；指定任务有效成功后可再次助力，次数由活动配置决定。':'New friends who sign up through your invitation help your progress once. Valid task completions can help again, up to the configured limit.','开包后 ':'After opening your gift, reach the goal within ',' 小时内攒满，提前达标可立即领取；领取截止为助力期结束后 ':' hours. Claim as soon as you reach the goal. The claim deadline is ',' 小时。':' hours after the help period ends.','未达标、未按期领取则失效；截止后的任务成功回传不计入助力。':'Gifts expire if the goal or claim deadline is missed. Task updates received after the deadline do not count.','领取进入个人钱包，提现沿用现有规则。':'Claimed rewards are credited to your Kama Wallet. Existing withdrawal terms apply.','还没有助力记录':'No help yet','邀请新好友，开始攒现金':'Invite new friends to get started','领取说明':'How to claim','攒满后可立即领取完整目标金额至个人钱包。':'Claim the full goal amount to your Kama Wallet as soon as you reach it.','领取截止为助力结束后 ':'The claim deadline is ',' 小时；处理中不得重复领取。':' hours after the help period. Do not submit another claim while one is processing.','邀请好友来助力':'Invite friends to help','注册助力':'Sign-up help','每位新好友 1 次':'Once per new friend','任务助力':'Task help','每位好友最多 ':'Up to ',' 次':' times','最后一笔仅补足剩余差额。':'The final contribution covers only the remaining amount.','已攒满，立即领取':'Goal reached. Claim now','将进入你的个人钱包。':' will be credited to your Kama Wallet.','领取剩余 ':'Time left to claim: ','领取截止 ':'Claim by ','领取 ':'Claim ',' 到钱包':' to Wallet','领取处理中':'Claim processing','钱包到账待核对':'Wallet payment under review','申请已提交，正在等待个人钱包确认。':'Your claim was submitted and is awaiting Wallet confirmation.','钱包暂未返回明确结果，正在核对原领取单。':'Wallet has not confirmed yet. We are checking your original claim.','领取单号':'Claim ID','待入账金额':'Amount pending','申请时间':'Requested at','请勿重复领取。确认结果后会更新到账状态。':'Please do not submit another claim. We will update the status once confirmed.','查询原单结果':'Check claim status','等待钱包确认':'Waiting for Wallet','红包已到账':'Gift credited',' 已进入个人钱包':' credited to your Kama Wallet','钱包流水':'Wallet reference','入账时间':'Credited at','查看个人钱包':'View Kama Wallet','本期已完成，不能重新开包。':'This cycle is complete. You cannot open another gift.','本期红包已失效':'This gift has expired','领取期限已结束':'Claim period ended','助力期内未攒满目标，进度未转为钱包现金。':'The goal was not reached in time. Progress was not converted to cash.','未在领取截止前申请，本期奖励已失效。':'The claim deadline passed. This reward has expired.','本期不能重新开红包。你仍可查看助力记录。':'You cannot open another gift this cycle. You can still view your help history.','助力记录':'Help history','活动规则':'Promotion rules','邀请本期新好友注册自动增加进度':'New friends who sign up through your invitation help your progress once','指定任务有效成功后可再次助力，次数由活动配置决定。':'Valid task completions can help again, up to the configured limit.','领取进入个人钱包':'Claimed rewards go to your Kama Wallet','邀请好友':'Invite friends','一起攒现金':'Earn cash together','发给新好友，注册成功自动助力。':'Invite a new friend. Their sign-up automatically helps your gift.','邀请消息':'Invitation message','修改':'','我的 Kama 红包还差 ':'My Kama gift needs ',' 就能领！通过我的链接注册即可帮忙，完成指定任务还可继续助力。':' more to reach the goal. Sign up through my link to help, then complete selected tasks to help more.','来 Kama 看看推广任务，通过我的链接了解和注册。':'Discover Kama and sign up through my invitation link.','专属邀请链接':'Your invitation link','复制邀请链接':'Copy invitation link','WhatsApp 分享预览':'WhatsApp preview','分享链接绑定你的邀请身份。好友注册后，两类助力只归属于你；活动结束后仍可通过原链接注册。':'Your invitation link is tied to your account. Both types of help go to you. Friends can still sign up through this link after the promotion ends.','查看好友收到的页面 →':'Preview your friend’s page →','原型仅预览分享，不会真实打开 WhatsApp 或发送消息。':'Demo only. This previews the message without opening WhatsApp or sending it.','邀请状态':'Invitation status','注册并立即助力':'Sign up & help now','注册 Kama，了解任务与奖励':'Sign up for Kama and explore tasks and rewards','本期新用户注册，自动为好友增加 ':'New users automatically help their friend with ','；完成指定任务还能继续助力。':'. Complete selected tasks to help more.','好友红包进度':'Friend’s gift progress','注册与助力结果':'Sign-up & help status','成为 Kama 新用户':'Become a new Kama user','账号已注册。':'Account already registered.','注册助力状态以实际记录为准。':'Help status is based on the final record.','去完成指定任务':'View selected tasks','你仍可了解 Kama 的推广任务。':'You can still explore promoted tasks on Kama.','此账号不能贡献本期助力。':'This account is not eligible to help this cycle.','注册成功自动计入助力，无需再次点击。':'Your sign-up help is credited automatically. No further action is needed.','当前红包已结束，不计助力。':'This gift has ended. No further help will be credited.','本期只接受新邀请注册好友的助力；此前周期好友不能向新一期贡献助力。':'Only newly invited friends can help in this cycle. Friends from earlier cycles cannot contribute.','两类助力均绑定邀请你注册的发起人。':'All help is credited to the person who invited you.','你的好友 ':'Your friend ',' 邀请你':' invited you','加入 Kama，<br>一起拿红包奖励':'Join Kama<br>and earn cash rewards','完成注册自动为好友助力；加入 Telegram 频道或完成指定任务，还可继续增加好友的红包进度。':'Sign up to help your friend. Join the Telegram channel or complete selected tasks to help them earn more.','任务助力每次 ':'Task help: ',' · TG 与推广任务共用 ':' · shared by Telegram and promoted tasks, up to ',' 次上限':' times','注册助力 ':'Sign-up help: ','无需先安装 App；注册成功后自动为邀请人助力一次。':'No app installation needed. Your sign-up automatically helps your inviter once.','加入指定 TG 频道并通过机器人验证，或完成指定推广任务。':'Join the Telegram channel and pass bot verification, or complete a selected promotion task.','注册后同时获得个人红包资格；安装 App 登录后可打开红包、查看进度。':'You will also qualify for your own gift. Install and sign in to the app to open it and check progress.','邀请关系沿用当前邀请人；新一期需邀请新好友。':'Your inviter stays the same. A new campaign cycle requires new friends.','邀请人红包目标 ':'Your friend’s gift goal: ','；任务时限、具体条件及钱包提现规则以活动页展示与 Kama 钱包为准。':'. See the promotion page and Kama Wallet for task deadlines, terms and withdrawal rules.','该邀请红包已结束；你仍可注册 Kama 并取得本人红包资格。':'This invitation gift has ended. You can still sign up for Kama and qualify for your own gift.','注册后立即帮':'Sign up now to help','增加':' earn ','，也获得自己的红包资格。':' and qualify for your own gift.','个人红包会在安装并登录 App 后显示；点击“打开红包”时才开始助力倒计时。':'Your gift appears after you install and sign in to the app. The countdown starts when you tap “Open gift”.','活动奖励进入个人钱包；提现规则以 App 钱包为准。':'Rewards go to your Kama Wallet. Withdrawal terms are shown in the app.','尚未开始':'Not started','已获得本人红包资格':'You qualify for your own gift','注册后将获得本人红包资格':'You will qualify for your own gift after sign-up','安装 Kama App，打开你的红包':'Install the Kama app to open your gift','个人红包暂不在 H5 展示进度；安装并登录后打开红包，才开始你的助力倒计时。':'Your gift progress is available in the app, not on this page. Install and sign in, then open your gift to start the countdown.','安装 / 打开 Kama App':'Install / Open Kama','个人红包沿用同一期活动规则。H5 仅展示资格，不会提前开始计时。':'Your gift follows the same campaign rules. This page only shows eligibility; the countdown has not started.','安装 Kama App':'Install the Kama app','本人红包资格已获得':'You qualify for your own gift','请先注册获得资格':'Sign up to qualify','你的红包，在 App 等你':'Your gift is waiting in the app','安装并登录 Kama 后会弹出本人红包。点击打开才开始助力倒计时；关闭弹窗不会开始计时。':'Sign in to Kama to see your gift. The countdown starts only when you open it. Closing the popup will not start it.','注册账号':'Account','红包状态':'Gift status','助力倒计时':'Help countdown','尚未开始':'Not started','已在 App 打开':'Opened in the app','已获得资格，待打开':'Eligible · waiting to open','待注册':'Not signed up','模拟安装完成并登录':'Demo: finish installation & sign in','模拟打开 App 并登录':'Demo: open app & sign in','继续在 H5 为好友助力':'Continue helping your friend here','不会真实下载或安装，不发送登录请求。':'Demo only. No download or sign-in request is made.','你的红包已打开':'Your gift is open','你有一个待打开的现金奖励':'You have a cash gift to open','请先完成 H5 注册':'Sign up on this page first','你的助力倒计时正在进行。':'Your help countdown is running.','打开红包获得初始进度；现在才开始计算助力时间。':'Open the gift to get your starting progress. The countdown begins now.','个人红包资格未找到，请回到邀请 H5 完成注册。':'Gift eligibility not found. Return to the invitation page and sign up.','打开我的红包并开始倒计时':'Open my gift & start countdown','查看我的红包进度':'View my gift progress','返回注册 H5':'Back to sign-up','先在 App 登录':'Sign in to the app','好友红包助力中':'Your friend’s gift is active','活动奖励':'Campaign reward','个人钱包':'Kama Wallet','本次演示仅展示活动到账金额':'Demo: shows campaign credits only','提现 · 沿用现有规则':'Withdraw · existing terms apply','红包到账不等于已提现。提现门槛、手续费及到账流程沿用 Kama 现有规则。':'A credited reward is not a withdrawal. Kama Wallet terms, fees and processing times apply.','红包达标领取后，等待钱包确认入账。':'After you claim, wait for the Wallet to confirm the credit.','Cash Super Rewards credit':'Cash Super Rewards credit','注册助力与任务助力':'Sign-up and task help','助力已计入':'Help credited','任务提交记录':'Task submissions','暂无提交记录':'No task submissions yet','加入指定 Telegram 频道':'Join the Telegram channel','打开频道并加入。返回此页后由 Kama 现有机器人验证；只打开链接不算完成。':'Join the channel and return here for verification by the Kama bot. Opening the link alone does not count.','指定推广任务':'Selected promotion tasks','完成后返回 H5，等待该任务的有效成功回传':'Return here after completing the task. We will wait for a valid success update.','任务记录':'Task history','安装 / 打开 Kama App':'Install / Open Kama','H5 活动页':'Campaign page'
-});Object.assign(dict,{'现金超级送奖励':'Cash Super Rewards credit','个人钱包余额':'Kama Wallet balance','推广任务等待成功回传，确认前不增加助力。':'Promotion task is waiting for a valid success update. No help is credited yet.','等待成功回传':'Waiting for a valid success update','该完成记录已处理，重复回传不重复计次。':'This task update was already processed. Repeated updates do not count again.','本期任务助力次数已用完。':'You have reached the task help limit for this cycle.','该红包已领取。':'This gift has already been claimed.','该红包已达标，无需助力。':'This gift has reached its goal and needs no more help.','可以助力':'Eligible to help','注册成功。':'Sign-up complete.','验证成功，已为好友增加 ':'Verified. You helped your friend with ','任务成功后为好友增加 ':'A successful task helps your friend with ','，最后一笔以实际差额为准。':'. The final contribution is limited to the remaining amount.','无效':'Invalid'});Object.assign(dict,{'已到账个人钱包。':'Credited to your Kama Wallet.','钱包暂未确认，正在核对原领取单。':'Wallet has not confirmed yet. We are checking your original claim.','领取申请已提交，等待钱包确认。':'Your claim was submitted and is awaiting Wallet confirmation.','好友助力 · H5':'Friend help · H5','做任务成功':'Task completed successfully','WhatsApp 预览':'WhatsApp preview','发送给好友的消息':'Message preview','我的 Kama 红包':'My Kama cash gift','邀请你一起来了解':'Join me on Kama','仅展示消息内容，不会发送真实消息。':'Demo only. This message will not be sent.','关闭分享预览':'Close share preview','关闭本人红包弹窗':'Close your gift popup','关闭活动弹窗':'Close activity popup','现金奖励':'cash gift','演示时钟':'Demo clock'});Object.assign(dict,{'运营商归属不匹配，不能跨运营商助力。':'This account cannot help in a different operator’s promotion.','邀请归属不匹配，不能跨运营商注册或助力。':'This invitation does not match your account. Please use the correct invitation link.','账号不属于当前运营商。':'This account belongs to a different operator.'});const localized=Object.entries(dict).sort((a,b)=>b[0].length-a[0].length).reduce((out,[zh,en])=>out.split(zh).join(en),html);return localized.replace(/\bgifts\b/gi,'rewards').replace(/\bgift\b(?!-)/gi,'reward').replace(/\bOpen reward\b/gi,'Activate reward').replace(/\bOpen (my|your) reward\b/gi,'Activate $1 reward').replace(/\bOpen the reward\b/gi,'Activate your reward').replace(/\bopening your reward\b/gi,'activating your reward').replace(/\bYour reward is open\b/gi,'Your reward is active');}
+
+  function renderRecords(){
+    const events=filteredEvents(),friendsList=emptyPreview.records?[]:s.friends.filter(x=>x.registered);
+    return adminWrap('<div class="admin-title"><div><h2>参与与助力记录 '+tag('修改')+'</h2><p>当前活动：'+esc(selectedActivity()?.name||'—')+' · 记录红包参与、任务提交、回传与助力结果</p></div>'+mark('R-016')+'</div><section class="admin-card"'+node('R-016')+'><div class="row"><input id="record-search" class="filter-input" aria-label="搜索好友、单号或记录" placeholder="搜索好友、单号或记录" value="'+esc(recordFilter)+'"><select id="record-type" class="filter-input" aria-label="筛选记录类型"><option value="all">全部记录</option><option value="registration" '+(recordType==='registration'?'selected':'')+'>注册助力</option><option value="task" '+(recordType==='task'?'selected':'')+'>任务助力</option><option value="submit" '+(recordType==='submit'?'selected':'')+'>任务提交</option><option value="not-counted" '+(recordType==='not-counted'?'selected':'')+'>未计入助力</option></select>'+btn('查询','filter','quiet')+'</div><div class="table-scroll" style="margin-top:12px"><table class="data-table"><thead><tr><th>记录 / 周期</th><th>好友</th><th>类型与结果</th><th>实际金额</th><th>操作</th></tr></thead><tbody>'+events.map(x=>'<tr><td>'+esc(x.id)+' · 第'+x.cycle+'期<br><small>'+date(x.at,false)+' IST</small></td><td>'+esc(x.friend||'发起人 A')+'</td><td>'+esc(x.message)+'<br><small>'+esc(x.ref||'—')+'</small></td><td>'+(x.amount?money(x.amount):'—')+'</td><td>'+btn('详情','record-detail','inline-button',false,'data-id="'+x.id+'"')+'</td></tr>').join('')+'</tbody></table></div>'+(!events.length?'<div class="table-empty">暂无符合条件的参与与助力记录。</div>':'')+(recordDetail?'<div class="record-detail">'+esc(recordDetail)+'</div>':'')+'</section><section class="admin-card"><h3>好友归属</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>好友</th><th>邀请发起人</th><th>归属周期</th><th>任务助力次数</th></tr></thead><tbody>'+friendsList.map(x=>'<tr><td>'+esc(x.id)+'</td><td>'+esc(x.sponsorId)+'</td><td>第 '+x.cycle+' 期</td><td>'+x.taskCount+'</td></tr>').join('')+'</tbody></table></div>'+(!friendsList.length?'<div class="table-empty">暂无已注册好友归属记录。</div>':'')+'</section>');
+  }
+
+  function renderRewards(){
+    const packets=emptyPreview.rewards?[]:allPackets().filter(p=>p.payout);
+    return adminWrap('<div class="admin-title"><div><h2>发奖记录 '+tag('修改')+'</h2><p>当前活动：'+esc(selectedActivity()?.name||'—')+' · 领取请求与钱包到账结果分开核对</p></div>'+mark('R-017')+'</div><section class="admin-card"'+node('R-017')+'><div class="table-scroll"><table class="data-table"><thead><tr><th>领取单 / 红包</th><th>金额</th><th>钱包状态</th><th>流水与操作</th></tr></thead><tbody>'+packets.map(p=>'<tr><td>'+esc(p.payout.id)+'<br><small>'+esc(p.id)+' · 第'+p.cycle+'期</small></td><td>'+money(p.payout.amount)+'</td><td><span class="pill '+(p.payout.status==='paid'?'success':'warn')+'">'+(p.payout.status==='paid'?'已到账':p.payout.status==='error'?'待核对':'确认中')+'</span><br><small>'+date(p.payout.requestedAt,false)+'</small></td><td>'+esc(p.payout.walletId||'暂无钱包流水')+'<br>'+btn('查看原单','reward-detail','inline-button',false,'data-id="'+p.id+'"')+'</td></tr>').join('')+'</tbody></table></div>'+(!packets.length?'<div class="table-empty">暂无领取单。达标申请领取后，此处展示原单与钱包回执。</div>':'')+'</section><div class="notice">不新增提现规则。钱包超时需核对原单，重复点击或刷新不得新增发奖。</div>'+(recordDetail?'<div class="record-detail">'+esc(recordDetail)+'</div>':''));
+  }
+
+  function renderStats(){
+    const ps=emptyPreview.stats?[]:allPackets(),helps=ps.flatMap(p=>p.helps);
+    const reg=emptyPreview.stats?0:s.friends.filter(x=>x.registered&&x.kind==='new').length;
+    const task=helps.filter(h=>h.kind==='task'),users=new Set(task.map(h=>h.friend)).size;
+    const qualified=ps.filter(p=>p.progress>=p.config.target).length,claimed=ps.filter(p=>p.payout).length;
+    const paid=ps.filter(p=>p.payout?.status==='paid'),total=paid.reduce((n,p)=>n+p.payout.amount,0);
+    const cards=[['邀请注册人数',reg,'通过本演示邀请注册'],['任务助力人数',users,'按好友去重'],['任务助力次数',task.length,'有效且实际计入'],['达标红包数',qualified,'目标进度已完成'],['已申请领取',claimed,'包含钱包确认中'],['实际到账金额',money(total),'以钱包成功回执为准']];
+    return adminWrap('<div class="admin-title"><div><h2>活动效果统计 '+tag('修改')+'</h2><p>当前活动：'+esc(selectedActivity()?.name||'—')+' · 本次演示产生的各期记录汇总</p></div>'+mark('R-018')+'</div><div'+node('R-018')+'><div class="stat-grid">'+cards.map(([label,n,desc])=>'<div class="stat-card"><span>'+label+'</span><strong>'+n+'</strong><small>'+desc+'</small></div>').join('')+'</div><section class="admin-card"><h3>红包领取流程</h3>'+[['开红包',ps.length],['达到目标',qualified],['申请领取',claimed],['钱包到账',paid.length]].map(([label,n])=>'<div class="bar-row"><span>'+label+'</span><div class="bar-track"><i style="width:'+(ps.length?n/ps.length*100:0)+'%"></i></div><strong>'+n+'</strong></div>').join('')+'</section><section class="admin-card"><h3>两类助力构成</h3><div class="row"><p>注册助力 <strong>'+helps.filter(h=>h.kind==='registration').length+'</strong> 次</p><p>任务助力 <strong>'+task.length+'</strong> 次</p></div><p>人数与次数分开展示；同一任务重复有效完成可贡献多次。</p></section></div>');
+  }
+
+  function renderRules(){
+    const old=$('#rules-list').scrollTop;
+    $('#rules-count').textContent=R.length;
+    $('#rules-list').innerHTML=R.map(r=>'<article class="rule-card'+(selectedRule===r.id?' selected':'')+'" id="rule-'+r.id+'" data-rule-target="'+r.id+'" tabindex="0" role="button" aria-label="定位 '+r.id+' '+esc(r.title)+'"><header><span class="rule-id">'+r.id+'</span><span class="rule-change">'+r.change+'</span></header><h3>'+esc(r.title)+'</h3><p>'+esc(r.body)+'</p></article>').join('');
+    $('#rules-list').scrollTop=old;
+  }
+
+  function renderDemo(){
+    $('#demo-controls').innerHTML='<div class="demo-content"><div class="demo-row"><span class="demo-label">运营商账号</span><select id="demo-operator" aria-label="演示账号所属运营商">'+operatorOptions()+'</select>'+(role==='admin'?'<span class="demo-label" style="margin-left:8px">后台权限</span><select id="admin-access" aria-label="后台演示权限"><option value="operator" '+(adminAccess==='operator'?'selected':'')+'>运营 · 可编辑</option><option value="readonly" '+(adminAccess==='readonly'?'selected':'')+'>数据分析 · 只读</option></select>':'<button type="button" class="demo-btn" data-action="new-cycle">切换新一期活动</button>')+'<span class="tiny muted">第 '+s.cycle+' 期 · 当前 '+stNameZh[E.status(s)]+' · 所有页面状态已前置至画布上方切换栏。</span></div></div>';
+  }
+
+  function annotateV4(){
+    const mappings={
+      activities:{'R-035':'.operator-context','R-036':'.activity-list-table'},
+      h5Landing:{'R-007':'.h5-hero p','R-008':'.h5-terms','R-011':'.h5-cta p','R-024':'.h5-hero'},
+      h5Register:{'R-025':'.h5-register>p','R-027':'.h5-register'},
+      h5Tasks:{'R-026':'.h5-result .pill','R-028':'.h5-result','R-010':'.h5-result>p','R-019':'.card .notice','R-022':'.h5-entitlement h2','R-023':'.h5-disclaimer','R-029':'.h5-entitlement','R-032':'.h5-entitlement p','R-033':'.unified-task-list'},
+      h5Install:{'R-030':'.card'}
+    };
+    const map=mappings[scene]||{};
+    for(const [id,selector] of Object.entries(map)){
+      const el=document.querySelector(selector);
+      if(el){
+        el.dataset.rule=id;
+        if(!el.querySelector('[data-rule-link="'+id+'"]'))el.insertAdjacentHTML('beforeend',mark(id));
+      }
+    }
+    document.querySelectorAll('#product-mount [data-rule-link]').forEach(el=>{
+      const id=el.dataset.ruleLink;
+      if(!document.querySelector('#product-mount [data-rule="'+id+'"]'))el.dataset.rule=id;
+    });
+  }
+
   function render(){
-    persistActivity();const prevScroll=$('#phone-screen')?.scrollTop||0;
+    persistActivity();
+    const prevScroll=$('#phone-screen')?.scrollTop||0;
     document.querySelectorAll('[data-role]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.role===role)));
-    $('#scene-title').textContent=titles[role][scene];$('#review-clock').textContent=date(s.now)+' IST · 演示时钟';
+    $('#scene-title').textContent=titles[role][scene]||scene;
+    $('#review-clock').textContent=date(s.now)+' IST · 演示时钟';
     $('#prototype-body').classList.toggle('admin-view',role==='admin');
-    $('#scene-nav').innerHTML=(role==='admin'?'<h3>现金超级送</h3>':'<h3>SCENES / 场景</h3>')+Object.entries(titles[role]).map(([id,title],i)=>'<button data-scene="'+id+'" class="'+(scene===id?'active':'')+'"><span class="scene-no">'+String(i+1).padStart(2,'0')+'</span>'+esc(title)+'</button>').join('')+'<div class="nav-foot">点击切换场景<br>下方可模拟事件<br>右侧查看关联规则</div>';
-    const renders={activities:renderActivities,home:renderHome,popup:renderPopup,personalPopup:renderPersonalPopup,packet:renderPacket,share:renderShare,wallet:renderWallet,landing:renderLandingV2,h5Landing:renderH5Landing,h5Register:renderH5Register,h5Tasks:renderH5Tasks,h5Install:renderH5Install,tasks:renderH5Tasks,config:renderConfig,records:renderRecords,rewards:renderRewards,stats:renderStats};
-    const rawContent=renders[scene](),content=(role!=='admin'&&['home','popup','personalPopup','packet','share','wallet','landing','h5Landing','h5Register','h5Tasks','h5Install','tasks'].includes(scene))?englishContent(rawContent):rawContent;$('#product-mount').innerHTML=role==='admin'?content:phone(content,scene==='home');if(scene.startsWith('h5')){const screen=$('#phone-screen');screen.insertAdjacentHTML('afterbegin','<div class="h5-browser">⌑ invite.kama.example <span>Campaign page</span></div>');}if(scene==='h5Landing'){const hero=document.querySelector('.h5-hero'),cta=document.querySelector('.h5-cta');if(hero&&cta)hero.after(cta);}
-    annotateV3();
-    renderDemo();renderRules();if(role==='admin'&&scene==='config')filterTaskPicker();
-    if($('#phone-screen'))$('#phone-screen').scrollTop=prevScroll;try{sessionStorage.setItem('kama-cash-review-v3',JSON.stringify({schema:3,state:s,operatorActivities,currentActivityIds,currentActivityId,role,scene,modal}));}catch{}
+    $('#scene-nav').innerHTML=(role==='admin'?'<h3>现金超级送</h3>':'<h3>PAGES / 页面</h3>')+Object.entries(titles[role]).map(([id,title],i)=>{
+      const cnt=PAGE_STATES[id]?.length||0;
+      return '<button data-scene="'+id+'" class="'+(scene===id?'active':'')+'"><span class="scene-no">'+String(i+1).padStart(2,'0')+'</span>'+esc(title)+(cnt?' <small style="opacity:.65">('+cnt+')</small>':'')+'</button>';
+    }).join('')+'<div class="nav-foot">点击左侧切换页面<br>上方直达全部状态<br>右侧查看关联规则</div>';
+
+    renderStateBar();
+
+    const renders={
+      activities:renderActivities,config:renderConfig,records:renderRecords,rewards:renderRewards,stats:renderStats,
+      home:renderHome,popup:renderPopup,packet:renderPacket,share:renderShare,
+      h5Landing:renderH5Landing,h5Register:renderH5Register,h5Tasks:renderH5Tasks,h5Install:renderH5Install
+    };
+    const content=renders[scene]();
+    $('#product-mount').innerHTML=role==='admin'?content:phone(content);
+    if(scene.startsWith('h5')){
+      const screen=$('#phone-screen');
+      screen?.insertAdjacentHTML('afterbegin','<div class="h5-browser">⌑ invite.kama.example <span>Cash Super Rewards</span></div>');
+    }
+    annotateV4();
+    renderDemo();
+    renderRules();
+    if($('#phone-screen'))$('#phone-screen').scrollTop=prevScroll;
+    try{
+      sessionStorage.setItem('kama-cash-review-v4-1',JSON.stringify({schema:5,state:s,operatorActivities,currentActivityIds,currentActivityId,role,scene,modal}));
+    }catch{}
   }
-  function navigate(targetRole,targetScene,auto=false){if(role==='admin'&&scene==='config'&&targetScene!=='config')persistActivity();if(targetRole!=='admin'){const active=activityList().find(a=>a.state.config.activityEnabled);if(active&&active.id!==currentActivityId){currentActivityId=active.id;currentActivityIds[s.operatorId]=active.id;s=active.state;}}const previousScene=scene;role=targetRole;scene=targetScene;modal=false;sharePreview=false;recordDetail='';if(role==='helper')ensureFriend();if(auto&&scene==='home'){const safe=!['landing','tasks','h5Landing','h5Register','h5Tasks','h5Install'].includes(previousScene)&&!['ready','pending','review'].includes(E.status(s));modal=E.popup(s,{safeToInterrupt:safe});if(modal)scene='popup';}else if(scene==='popup'){modal=s.config.activityEnabled!==false&&!['paid','expired','claimExpired'].includes(E.status(s))&&(!!s.packet||E.admitted(s));}render();if($('#phone-screen'))$('#phone-screen').scrollTop=0;}
-  function selectRule(id){const r=R.find(x=>x.id===id);if(!r)return;selectedRule=id;if(role!==r.role||scene!==r.scene)navigate(r.role,r.scene);else renderRules();const card=$('#rule-'+id);card?.scrollIntoView({behavior:'smooth',block:'nearest'});const target=document.querySelector('[data-rule="'+id+'"]');document.querySelectorAll('.highlight-target').forEach(x=>x.classList.remove('highlight-target'));if(target){target.classList.add('highlight-target');target.scrollIntoView({behavior:'smooth',block:'nearest'});}}
-  function newFriend(kind){if(!E.packetFor(s))E.open(s,s.account);E.friend(s,kind);h5Form={phone:'',otp:'',password:'',otpSent:false};h5Error='';navigate('helper','h5Landing');toast(kind==='new'?'已切换下一位由当前红包所有者邀请的新好友。':'已加载演示身份，可查看资格提示。');}
-  function preset(type){s=E.create(s.operatorId);const activeItem=selectedActivity();if(activeItem)activeItem.state=s;else{const item={id:nextActivityId(),name:s.config.name,state:s};operatorActivities[s.operatorId].push(item);currentActivityId=item.id;currentActivityIds[s.operatorId]=item.id;}E.open(s);if(type==='expired'){E.advance(s,24);navigate('sender','packet');return;}const a=E.friend(s);E.register(s);if(type==='progress'){const o=E.submit(s,'P12:task_success').order;E.callback(s,o.id);navigate('sender','packet');return;}for(let i=0;i<3;i++){const o=E.submit(s,'P12:task_success').order;E.callback(s,o.id);}E.friend(s);E.register(s);s.activeFriend=a.id;if(['pending','paid'].includes(type))E.claim(s);if(type==='paid')E.settle(s);if(type==='claimExpired')E.advance(s,96);navigate('sender','packet');}
-  function delayed(action){if(busy)return;const started=s,cycle=s.cycle,subject=s.activeFriend;busy=true;render();setTimeout(()=>{if(s!==started||s.cycle!==cycle||s.activeFriend!==subject){busy=false;render();return;}busy=false;action();render();},350);}
+
+  function navigate(targetRole,targetScene,auto=false){
+    if(role==='admin'&&scene==='config'&&targetScene!=='config')persistActivity();
+    if(targetRole!=='admin'){
+      const active=activityList().find(a=>a.state.config.activityEnabled);
+      if(active&&active.id!==currentActivityId){
+        currentActivityId=active.id;currentActivityIds[s.operatorId]=active.id;s=active.state;
+      }
+    }
+    const previousScene=scene;
+    role=targetRole;scene=targetScene;modal=false;sharePreview=false;recordDetail='';
+    if(role==='helper')ensureFriend();
+    if(role==='admin'&&scene==='config'){syncDraftRowsFromConfig();configError='';}
+    if(auto&&scene==='home'){
+      const safe=!['h5Landing','h5Register','h5Tasks','h5Install'].includes(previousScene)&&!['ready','pending','review'].includes(E.status(s));
+      modal=E.popup(s,{safeToInterrupt:safe});
+      if(modal)scene='popup';
+    }else if(scene==='popup'){
+      modal=true;
+    }
+    delete activeStateId[scene];
+    render();
+    if($('#phone-screen'))$('#phone-screen').scrollTop=0;
+  }
+
+  function selectRule(id){
+    const r=R.find(x=>x.id===id);
+    if(!r)return;
+    selectedRule=id;
+    if(role!==r.role||scene!==r.scene)navigate(r.role,r.scene);
+    if(r.scene==='h5Tasks'&&!f()?.registered)applyPageState('just_registered');
+    else if(id==='R-012'&&!['ready','pending','review','paid'].includes(E.status(s)))applyPageState('ready');
+    else renderRules();
+    const card=$('#rule-'+id);
+    card?.scrollIntoView({behavior:'smooth',block:'nearest'});
+    const target=document.querySelector('[data-rule="'+id+'"]');
+    document.querySelectorAll('.highlight-target').forEach(x=>x.classList.remove('highlight-target'));
+    if(target){target.classList.add('highlight-target');target.scrollIntoView({behavior:'smooth',block:'nearest'});}
+  }
+
+  function delayed(action){
+    if(busy)return;
+    const started=s,cycle=s.cycle,subject=s.activeFriend;
+    busy=true;render();
+    setTimeout(()=>{
+      if(s!==started||s.cycle!==cycle||s.activeFriend!==subject){busy=false;render();return;}
+      busy=false;action();render();
+    },350);
+  }
+
   document.addEventListener('click',async event=>{
-    const ruleLink=event.target.closest('[data-rule-link]');if(ruleLink){event.preventDefault();selectRule(ruleLink.dataset.ruleLink);return;}
-    const ruleCard=event.target.closest('[data-rule-target]');if(ruleCard){selectRule(ruleCard.dataset.ruleTarget);return;}
-    const mode=event.target.closest('[data-role]');if(mode){navigate(mode.dataset.role,mode.dataset.role==='admin'?'activities':Object.keys(titles[mode.dataset.role])[0]);return;}
-    const sc=event.target.closest('[data-scene]');if(sc){navigate(role,sc.dataset.scene);return;}
-    const button=event.target.closest('[data-action]');if(!button||button.disabled)return;const action=button.dataset.action;
+    const stateChip=event.target.closest('[data-page-state]');
+    if(stateChip){applyPageState(stateChip.dataset.pageState);return;}
+    const ruleLink=event.target.closest('[data-rule-link]');
+    if(ruleLink){event.preventDefault();selectRule(ruleLink.dataset.ruleLink);return;}
+    const ruleCard=event.target.closest('[data-rule-target]');
+    if(ruleCard){selectRule(ruleCard.dataset.ruleTarget);return;}
+    const mode=event.target.closest('[data-role]');
+    if(mode){navigate(mode.dataset.role,mode.dataset.role==='admin'?'activities':Object.keys(titles[mode.dataset.role])[0]);return;}
+    const sc=event.target.closest('[data-scene]');
+    if(sc){navigate(role,sc.dataset.scene);return;}
+    const button=event.target.closest('[data-action]');
+    if(!button||button.disabled)return;
+    const action=button.dataset.action;
+
+    if(action==='task-row-add'){
+      if(adminAccess==='readonly')return;
+      const enabledNovice=TH.enabledNoviceTasks(s.operatorId);
+      const chosenNovice=new Set(draftTaskRows.filter(r=>r.type==='novice'&&r.taskId).map(r=>r.taskId));
+      const nextType=chosenNovice.size<enabledNovice.length?'novice':'product';
+      draftTaskRows.push({type:nextType,productId:'',taskId:''});
+      configError='';render();return;
+    }
+    if(action==='task-row-remove'){
+      if(adminAccess==='readonly')return;
+      const idx=Number(button.dataset.index);
+      draftTaskRows.splice(idx,1);
+      configError='';render();return;
+    }
     if(action==='activity-add'){if(adminAccess==='readonly'){toast('当前角色只有查看权限。',true);return;}createActivity();return;}
-    if(action==='activity-cancel'){if(creatingActivity&&currentActivityId)operatorActivities[s.operatorId]=activityList().filter(a=>a.id!==currentActivityId);creatingActivity=false;editingActivityId=null;currentActivityId=activityList()[0]?.id||null;currentActivityIds[s.operatorId]=currentActivityId;if(currentActivityId)s=selectedActivity().state;else{s=E.create(s.operatorId);s.config.activityEnabled=false;}navigate('admin','activities');return;}
+    if(action==='activity-cancel'){
+      if(creatingActivity&&currentActivityId)operatorActivities[s.operatorId]=activityList().filter(a=>a.id!==currentActivityId);
+      creatingActivity=false;editingActivityId=null;
+      currentActivityId=activityList()[0]?.id||null;currentActivityIds[s.operatorId]=currentActivityId;
+      if(currentActivityId)s=selectedActivity().state;else{s=E.create(s.operatorId);s.config.activityEnabled=false;}
+      navigate('admin','activities');return;
+    }
     if(action==='activity-edit'){if(adminAccess==='readonly')return;selectActivity(button.dataset.id,'config');return;}
-    if(action==='activity-toggle'){if(adminAccess==='readonly')return;const item=activityList().find(a=>a.id===button.dataset.id);if(!item)return;if(!item.state.config.activityEnabled&&activityList().some(a=>a.id!==item.id&&a.state.config.activityEnabled)){toast('请先手动关闭当前已开启的活动，再开启此活动。',true);return;}item.state.config.activityEnabled=!item.state.config.activityEnabled;item.name=item.state.config.name;if(item.id===currentActivityId)s=item.state;persistActivity();render();toast(item.state.config.activityEnabled?'活动已开启。':'活动已关闭。');return;}
+    if(action==='activity-toggle'){
+      if(adminAccess==='readonly')return;
+      const item=activityList().find(a=>a.id===button.dataset.id);if(!item)return;
+      if(!item.state.config.activityEnabled&&activityList().some(a=>a.id!==item.id&&a.state.config.activityEnabled)){
+        toast('请先手动关闭当前已开启的活动，再开启此活动。',true);return;
+      }
+      item.state.config.activityEnabled=!item.state.config.activityEnabled;
+      item.name=item.state.config.name;
+      if(item.id===currentActivityId)s=item.state;
+      persistActivity();render();
+      toast(item.state.config.activityEnabled?'活动已开启。':'活动已关闭。');return;
+    }
     if(action==='activity-delete'){deleteActivity(button.dataset.id);return;}
-    if(['packet','share','wallet','home'].includes(action)){navigate('sender',action,action==='home');return;}
-    if(['landing','tasks','history'].includes(action)){navigate('helper',action==='history'?'tasks':action);return;}
+    if(['packet','share','home'].includes(action)){navigate('sender',action,action==='home');return;}
     if(['h5Landing','h5Register','h5Tasks','h5Install'].includes(action)){navigate('helper',action);return;}
+
     switch(action){
-      case 'back':navigate(role,role==='helper'?'landing':'home',role==='sender');break;
+      case 'back':navigate(role,role==='helper'?'h5Landing':'home',role==='sender');break;
+      case 'open-existing-wallet':toast('将跳转至平台现有「个人钱包」页（本次需求不改造钱包页）。');break;
       case 'open':{const fr=s.friends.find(x=>x.userId===s.account);if(fr)act(E.openOwn(s,fr));else act(E.open(s));break;}
-      case 'open-own':{if(role!=='sender'){toast('请安装并登录 App 后打开本人红包。',true);break;}const fr=s.friends.find(x=>x.userId===s.account);const result=E.openOwn(s,fr);if(result.ok){role='sender';scene='packet';modal=false;render();toast(result.message);}else act(result);break;}
+      case 'open-own':{if(role!=='sender'){toast('请安装并登录 App 后打开本人红包。',true);break;}const fr=s.friends.find(x=>x.userId===s.account);const res=E.openOwn(s,fr);if(res.ok){role='sender';scene='packet';modal=false;render();toast(res.message);}else act(res);break;}
       case 'h5-start':if(f()?.registered)navigate('helper','h5Tasks');else navigate('helper','h5Register');break;
       case 'h5-back':navigate('helper',f()?.registered?'h5Tasks':'h5Landing');break;
-      case 'h5-send-otp':{h5Form.otp=$('#h5-otp')?.value||'';h5Form.password=$('#h5-password')?.value||'';h5Form.phone=$('#h5-phone')?.value.trim()||'';h5Form.otpSent=true;h5Form.otpSentAt=s.now;h5Error='';render();toast('演示流程无需验证码，可直接注册。');break;}
-      case 'h5-submit-register':{if($('#h5-register-result')?.value==='network'){h5Error='注册服务暂不可用，请重试；本次未创建账号或助力。';render();break;}if(f()?.registered){h5Error='此账号已注册，请返回活动页继续助力。';render();break;}h5Form.phone=$('#h5-phone')?.value.trim()||'';h5Form.otp=$('#h5-otp')?.value.trim()||'';h5Form.password=$('#h5-password')?.value||'';delayed(()=>{const existing=h5Form.phone&&s.friends.find(x=>x.registered&&x.phone===h5Form.phone&&x.id!==f()?.id);if(existing){h5Error='此手机号已注册，请使用原账号登录，不重复计助力。';render();return;}const result=E.register(s);if(result.ok&&h5Form.phone)f().phone=h5Form.phone;if(result.ok){h5Error='';scene='h5Tasks';role='helper';render();toast(result.message+' 本人红包资格已记录。');}else{h5Error=result.message;render();toast(result.message,true);}});break;}
-      case 'install-app':if(!f()?.userId||!s.giftEntitlements[f().userId]){toast('请先完成 H5 注册获得本人红包资格。',true);break;}navigate('helper','h5Install');break;
-      case 'app-login':{const fr=f();if(!fr?.userId){toast('没有可登录的 H5 注册账号。',true);break;}const login=E.loginAs(s,fr.userId);if(login.ok){role='sender';scene='personalPopup';modal=true;render();toast('登录成功。关闭弹窗不会开始倒计时。');}else act(login);break;}
+      case 'h5-send-otp':{h5Form.otp=$('#h5-otp')?.value||'';h5Form.password=$('#h5-password')?.value||'';h5Form.phone=$('#h5-phone')?.value.trim()||'';h5Form.otpSent=true;h5Error='';render();toast('Verification code sent.');break;}
+      case 'h5-submit-register':{
+        if(f()?.registered){navigate('helper','h5Tasks');break;}
+        h5Form.phone=$('#h5-phone')?.value.trim()||'';h5Form.otp=$('#h5-otp')?.value.trim()||'';h5Form.password=$('#h5-password')?.value||'';
+        delayed(()=>{
+          const existing=h5Form.phone&&s.friends.find(x=>x.registered&&x.phone===h5Form.phone&&x.id!==f()?.id);
+          if(existing){h5Error='This mobile number is already registered. Please sign in to your account.';render();return;}
+          const result=E.register(s);
+          if(result.ok&&h5Form.phone)f().phone=h5Form.phone;
+          if(result.ok){h5Error='';scene='h5Tasks';role='helper';delete activeStateId.h5Tasks;render();toast('Signed up! Helped your friend.');}
+          else{h5Error=result.message;render();toast(result.message,true);}
+        });break;
+      }
+      case 'install-app':navigate('helper','h5Install');break;
+      case 'app-login':{const fr=ensureRegisteredFriendForTasks();const login=E.loginAs(s,fr.userId);if(login.ok){role='sender';scene='popup';activeStateId.popup='first';modal=true;render();toast('Signed in to Kamaai Kendra.');}else act(login);break;}
       case 'close-personal-popup':navigate('sender','home');break;
       case 'my-packet':role='sender';scene='packet';render();break;
       case 'modal-open':{modal=false;if(!s.packet){const fr=s.friends.find(x=>x.userId===s.account);if(fr)E.openOwn(s,fr);else E.open(s,s.account);}scene='packet';render();break;}
       case 'close-modal':navigate('sender','home');break;
-      case 'register':navigate('helper','h5Register');break;
       case 'submit-task':delayed(()=>act(E.submit(s,button.dataset.task)));break;
-      case 'tg-open':{const fr=f();if(fr)fr.tgState='awaiting_return';render();toast('已打开配置的 Telegram 频道（原型不启动外部 App）。加入后返回此页验证。');break;}
-      case 'tg-verify':act(E.telegramVerify(s,$('#tg-outcome')?.value||'joined'));break;
-      case 'tg-check-demo':act(E.telegramVerify(s,$('#tg-outcome')?.value||'joined'));break;
+      case 'tg-open':{const fr=f();if(fr)fr.tgState='awaiting_return';render();toast('Channel opened. Return here and tap Verify.');break;}
+      case 'tg-verify':act(E.telegramVerify(s,'joined'));break;
+      case 'novice-complete':act(E.noviceComplete(s,button.dataset.task));break;
       case 'claim':delayed(()=>act(E.claim(s)));break;
-      case 'query':toast('正在核对原领取单；可通过演示控制台模拟钱包回执。');break;
-      case 'copy-link':try{await navigator.clipboard.writeText(shareUrl());toast('邀请链接已复制（演示地址）。');}catch{const el=$('#invite-link');const range=document.createRange();range.selectNodeContents(el);window.getSelection().removeAllRanges();window.getSelection().addRange(range);toast('浏览器不允许自动复制，请复制已选中的邀请链接。');}break;
-      case 'whatsapp':sharePreview=true;render();document.querySelector('[data-action="close-share"]')?.focus();break;
-      case 'close-share':sharePreview=false;render();break;
+      case 'query':toast('Checking payout status…');break;
+      case 'copy-link':try{await navigator.clipboard.writeText(shareUrl());toast('Invite link copied.');}catch{toast('Invite link selected for copy.');}break;
+      case 'share-channel':toast('Opening '+button.dataset.channel+' with invite message & link (auto-copies link or falls back to system share if not installed).');break;
+      case 'close-share':navigate('sender','packet');break;
       case 'open-helper':ensureFriend();navigate('helper','h5Landing');break;
-      case 'hour':E.advance(s,1);render();toast('演示时间已推进 1 小时。');break;
-      case 'help-end':if(s.packet)s.now=s.packet.helpEnd;render();toast('已到达助力截止。截止后回传不计入。');break;
-      case 'claim-end':if(s.packet)s.now=s.packet.claimEnd;render();toast('已到达领取截止。已按期申请的领取仍按原单处理。');break;
-      case 'campaign-end':s.now=s.config.end;render();toast('整体档期已结束。已开红包保留各自个人期限。');break;
-      case 'reopen':{if(role==='helper'&&scene.startsWith('h5')){toast('当前在 H5 注册/任务流程，活动弹窗延后，不打断页面。');break;}const safe=!['landing','tasks','h5Landing','h5Register','h5Tasks','h5Install'].includes(scene)&&!['ready','pending','review'].includes(E.status(s));navigate('sender','home',safe);toast(modal?'首页检查通过，展示活动弹窗。':safe?'本次未弹出：间隔未满足或本期已结束。':'当前处于注册、任务或领取流程，弹窗延后。');break;}
-      case 'new-friend':newFriend('new');break;case 'old-friend':newFriend('old');break;case 'previous-friend':newFriend('previous');break;case 'other-friend':newFriend('other');break;
-      case 'callback-success':case 'callback-fail':{const id=$('#callback-order').value;act(E.callback(s,id,action==='callback-success'));break;}
-      case 'callback-repeat':{const last=s.orders.filter(o=>o.cycle===s.cycle&&o.status!=='pending').at(-1)||s.orders.at(-1);if(last)act(E.callback(s,last.id,true));break;}
-      case 'wallet-success':act(E.settle(s,true));break;case 'wallet-fail':act(E.settle(s,false));break;
-      case 'network':toast('网络暂不可用，请稍后重试；本次未新增助力或领取单。',true);break;
       case 'new-cycle':act(E.nextCycle(s));navigate('sender','home');break;
       case 'filter':recordFilter=$('#record-search').value;recordType=$('#record-type').value;render();break;
       case 'record-detail':{const e=s.events.find(x=>x.id===button.dataset.id);recordDetail=e?'记录 '+e.id+' / 第 '+e.cycle+' 期 / '+e.message+' / 来源 '+(e.ref||'无')+' / '+date(e.at)+' IST'+(e.amount?' / 实际增加 '+money(e.amount):''):'';render();break;}
       case 'reward-detail':{const p=allPackets().find(x=>x.id===button.dataset.id);recordDetail=p?'原领取单 '+p.payout.id+' / 金额 '+money(p.payout.amount)+' / 钱包状态 '+p.payout.status+' / 流水 '+(p.payout.walletId||'尚未确认，继续核对原单'):'';render();break;}
     }
   });
-  document.addEventListener('keydown',event=>{const card=event.target.closest('[data-rule-target]');if(card&&['Enter',' '].includes(event.key)){event.preventDefault();selectRule(card.dataset.ruleTarget);}});
-  document.addEventListener('input',event=>{if(event.target.id==='task-query'){taskQuery=event.target.value;filterTaskPicker();}if(event.target.id==='h5-phone')h5Form.phone=event.target.value;if(event.target.id==='h5-otp')h5Form.otp=event.target.value;if(event.target.id==='h5-password')h5Form.password=event.target.value;});
-  document.addEventListener('change',event=>{if(['admin-operator','demo-operator'].includes(event.target.id)){switchOperator(event.target.value);return;}if(event.target.id==='task-product'){taskProduct=event.target.value;filterTaskPicker();}if(event.target.name==='tasks'){const selected=[...document.querySelectorAll('[name="tasks"]:checked')].map(el=>el.value);const summary=$('.task-selection-summary');if(summary)summary.textContent='已选择：'+(selected.map(id=>taskNames[id]).join('、')||'暂无');const count=$('.task-picker .pill');if(count)count.textContent='已选择 '+selected.length+' 项';}if(event.target.id==='demo-friend'){s.activeFriend=event.target.value;render();}if(event.target.id==='preset'&&event.target.value){preset(event.target.value);toast('已载入演示场景，相关数据已重置。');}if(event.target.id==='admin-access'){adminAccess=event.target.value;render();}});
-  function showConfigError(message){configError=message;const el=$('#config-error');if(el){el.hidden=false;el.textContent=message;el.scrollIntoView({block:'nearest'});}}
-  document.addEventListener('submit',event=>{if(event.target.id!=='config-form')return;event.preventDefault();if(adminAccess==='readonly'){toast('当前角色只有查看权限。',true);return;}const data=new FormData(event.target),c=E.clone(s.config),cash=['initial','target','registration','taskAmount'];c.activityEnabled=s.config.activityEnabled;for(const key of ['name','start','end',...cash,'taskCap','helpHours','claimHours','popupMinutes']){const v=data.get(key);if(v===null||String(v).trim()===''){showConfigError('请填写全部必填配置项。');return;}if(key==='name')c[key]=String(v).trim();else if(['start','end'].includes(key))c[key]=Date.parse(v+':00+05:30');else if(cash.includes(key)){if(!/^\d+(\.\d{1,2})?$/.test(v)){showConfigError('金额仅支持非负数，最多两位小数。');return;}c[key]=Math.round(Number(v)*100);}else c[key]=Number(v);}c.tasks=data.getAll('tasks');c.tgTaskEnabled=data.get('tgTaskEnabled')==='on';configError=E.validate(c);if(configError){showConfigError(configError);return;}s.config=c;const item=selectedActivity();if(item){item.name=c.name;item.state=s;}else{const created={id:editingActivityId||nextActivityId(),name:c.name,state:s};operatorActivities[s.operatorId].push(created);currentActivityId=created.id;currentActivityIds[s.operatorId]=created.id;editingActivityId=created.id;}configError='';creatingActivity=false;editingActivityId=null;scene='activities';persistActivity();render();toast('活动配置已保存。');});
-  $('#reset').addEventListener('click',()=>{if(!window.confirm('重置全部演示数据？已开红包、好友与回传记录将清空。'))return;s=E.create(s.operatorId);persistActivity();role='sender';scene='home';modal=E.firstHome(s);if(modal)scene='popup';busy=false;configError='';recordFilter='';recordType='all';recordDetail='';selectedRule='R-001';render();toast('演示已重置。');});
-  if(scene==='home'){modal=E.firstHome(s);if(modal)scene='popup';}render();
+
+  document.addEventListener('keydown',event=>{
+    const card=event.target.closest('[data-rule-target]');
+    if(card&&['Enter',' '].includes(event.key)){event.preventDefault();selectRule(card.dataset.ruleTarget);}
+  });
+
+  document.addEventListener('input',event=>{
+    if(event.target.id==='h5-phone')h5Form.phone=event.target.value;
+    if(event.target.id==='h5-otp')h5Form.otp=event.target.value;
+    if(event.target.id==='h5-password')h5Form.password=event.target.value;
+  });
+
+  document.addEventListener('change',event=>{
+    if(['admin-operator','demo-operator'].includes(event.target.id)){switchOperator(event.target.value);return;}
+    if(event.target.id==='admin-access'){adminAccess=event.target.value;activeStateId.activities=adminAccess==='readonly'?'readonly':'normal';render();return;}
+    if(event.target.dataset.taskRowType!==undefined){
+      const idx=Number(event.target.dataset.taskRowType);
+      draftTaskRows[idx]={type:event.target.value,productId:'',taskId:''};
+      configError='';render();return;
+    }
+    if(event.target.dataset.taskRowProduct!==undefined){
+      const idx=Number(event.target.dataset.taskRowProduct);
+      const prodId=event.target.value?Number(event.target.value):'';
+      draftTaskRows[idx]={type:'product',productId:prodId,taskId:'',event:''};
+      configError='';render();return;
+    }
+    if(event.target.dataset.taskRowSelect!==undefined){
+      const idx=Number(event.target.dataset.taskRowSelect);
+      const val=event.target.value;
+      const row=draftTaskRows[idx];
+      if(!row)return;
+      if(row.type==='novice'){
+        const nt=TH.findNoviceTask(val);
+        draftTaskRows[idx]=nt?{type:'novice',taskId:nt.key,taskKey:nt.taskKey,label:nt.title}:{type:'novice',taskId:''};
+      }else{
+        const pt=TH.findProductTask(val);
+        draftTaskRows[idx]=pt?{type:'product',productId:pt.productId,taskId:pt.key,event:pt.event,label:pt.product+' · '+pt.name}:{type:'product',productId:row.productId||'',taskId:''};
+      }
+      configError='';render();return;
+    }
+  });
+
+  function showConfigError(message){
+    configError=message;
+    const el=$('#config-error');
+    if(el){el.hidden=false;el.textContent=message;el.scrollIntoView({block:'nearest'});}
+  }
+
+  document.addEventListener('submit',event=>{
+    if(event.target.id!=='config-form')return;
+    event.preventDefault();
+    if(adminAccess==='readonly'){toast('当前角色只有查看权限。',true);return;}
+    const data=new FormData(event.target),c=E.clone(s.config),cash=['initial','target','registration','taskAmount'];
+    c.activityEnabled=s.config.activityEnabled;
+    for(const key of ['name','start','end',...cash,'taskCap','helpHours','claimHours','popupMinutes']){
+      const v=data.get(key);
+      if(v===null||String(v).trim()===''){showConfigError('请填写全部必填配置项。');return;}
+      if(key==='name')c[key]=String(v).trim();
+      else if(['start','end'].includes(key))c[key]=Date.parse(v+':00+05:30');
+      else if(cash.includes(key)){
+        if(!/^\d+(\.\d{1,2})?$/.test(v)){showConfigError('金额仅支持非负数，最多两位小数。');return;}
+        c[key]=Math.round(Number(v)*100);
+      }else c[key]=Number(v);
+    }
+    c.taskItems=E.clone(draftTaskRows);
+    const enabledNoviceIds=new Set(TH.enabledNoviceTasks(s.operatorId).map(x=>x.key));
+    const enabledProductIds=new Set(TH.enabledProductTasks().map(x=>x.key));
+    configError=E.validate(c,{enabledNoviceIds,enabledProductIds});
+    if(configError){showConfigError(configError);return;}
+    E.normalizeConfigTasks(c);
+    s.config=c;
+    const item=selectedActivity();
+    if(item){item.name=c.name;item.state=s;}
+    else{
+      const created={id:editingActivityId||nextActivityId(),name:c.name,state:s};
+      operatorActivities[s.operatorId].push(created);
+      currentActivityId=created.id;currentActivityIds[s.operatorId]=created.id;editingActivityId=created.id;
+    }
+    configError='';creatingActivity=false;editingActivityId=null;scene='activities';
+    persistActivity();render();toast('活动配置已保存。');
+  });
+
+  $('#reset').addEventListener('click',()=>{
+    if(!window.confirm('重置全部演示数据？已开红包、好友与回传记录将清空。'))return;
+    s=E.create(s.operatorId);persistActivity();syncDraftRowsFromConfig();
+    emptyPreview={activities:false,records:false,rewards:false,stats:false};
+    activeStateId={};role='sender';scene='home';modal=E.firstHome(s);if(modal)scene='popup';
+    busy=false;configError='';recordFilter='';recordType='all';recordDetail='';selectedRule='R-001';
+    render();toast('演示已重置。');
+  });
+
+  if(scene==='home'){modal=E.firstHome(s);if(modal)scene='popup';}
+  render();
 })();
-
-

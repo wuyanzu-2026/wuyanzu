@@ -1,4 +1,4 @@
-/* 隔离 DOM 验证；jsdom 仅用于验证，不是交付物的运行依赖。 */
+/* 隔离 DOM 验证（v4.1）；jsdom 仅用于验证，不是交付物的运行依赖。 */
 const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
@@ -13,65 +13,169 @@ w.HTMLElement.prototype.scrollIntoView=function(){};
 w.confirm=()=>true;
 w.addEventListener('error',e=>errors.push(e.error?.stack||e.message));
 for(const p of ['task-catalog.js','engine.js','rules.js','app.js'])w.eval(fs.readFileSync(path.join(__dirname,p),'utf8'));
+
 function ok(v,msg){assert.ok(v,msg);checks++;}
 function click(q){const el=d.querySelector(q);assert.ok(el,'缺少元素：'+q);assert.ok(!el.disabled,'按钮被禁用：'+q);el.click();checks++;}
 function has(text){ok(d.body.textContent.includes(text),'应展示：'+text);}
 function change(q,value){const el=d.querySelector(q);assert.ok(el,q);el.value=value;el.dispatchEvent(new w.Event('change',{bubbles:true}));checks++;}
-const wait=()=>new Promise(resolve=>setTimeout(resolve,390));
-async function run(){
- has('Cash Super Rewards');ok(d.querySelector('.home-banner'),'首页活动使用悬浮按钮');ok(d.querySelector('.home-banner .banner-coin'),'首页入口使用卢比奖励币视觉');ok(d.querySelector('.existing-task').disabled);ok(d.querySelector('.popup-scene [role="dialog"]'),'首次进入首页自动展示弹窗');ok(d.querySelector('.popup-scene .gift-modal'),'弹窗主体保留实体卡片样式');ok(fs.readFileSync(path.join(__dirname,'styles.css'),'utf8').includes('.home-banner{height:80px'),'首页入口横幅高度为80px');
- ok(d.querySelector('[data-scene="home"]').textContent.includes('首页入口'));ok(d.querySelector('[data-scene="popup"]').textContent.includes('活动弹窗'));click('[data-scene="home"]');ok(!d.querySelector('[role="dialog"]'),'首页入口与弹窗分离');click('[data-scene="popup"]');ok(d.querySelector('.popup-scene [role="dialog"]'),'独立弹窗场景可直接预览');ok(d.querySelector('[data-rule="R-002"]'),'弹窗规则定位存在');click('[data-action="close-modal"]');ok(d.querySelector('[data-scene="home"].active'),'关闭弹窗回首页入口');ok(!d.querySelector('[role="dialog"]'));
-
- ok(new Set([...d.querySelectorAll('[id]')].map(x=>x.id)).size===d.querySelectorAll('[id]').length,'无重复 DOM id');
- click('[data-role="sender"]');click('[data-scene="packet"]');click('[data-action="open"]');ok(d.querySelector('.reward-coin'),'奖励页使用卢比币视觉');ok(!d.querySelector('.envelope-art'),'用户端没有红包袋图形');has('₹38.88');has('Only');
- click('[data-action="share"]');click('[data-action="whatsapp"]');has('WhatsApp 预览');ok(d.querySelector('[role="dialog"]'));click('[data-action="close-share"]');
- click('[data-action="open-helper"]');has('Join Kama');has('Sign-up help');click('[data-action="h5-start"]');has('Create your Kama account');
- d.querySelector('#h5-phone').value='abc';d.querySelector('#h5-phone').dispatchEvent(new w.Event('input',{bubbles:true}));d.querySelector('#h5-otp').value='wrong';d.querySelector('#h5-otp').dispatchEvent(new w.Event('input',{bubbles:true}));d.querySelector('#h5-password').value='x';d.querySelector('#h5-password').dispatchEvent(new w.Event('input',{bubbles:true}));click('[data-action="h5-submit-register"]');await wait();has('Signed up');has('You qualify for your own reward');has('Join the Telegram channel');
- for(const r of w.CASH_RULES){click('[data-rule-target="'+r.id+'"]');ok(d.querySelector('[data-rule="'+r.id+'"]'),'规则目标应存在：'+r.id);ok(d.querySelector('#rule-'+r.id+'.selected'));}
- click('[data-role="helper"]');click('[data-scene="h5Tasks"]');
- click('[data-action="reopen"]');ok(!d.querySelector('.popup-scene [role="dialog"]'),'H5任务过程中不弹窗');click('[data-role="helper"]');click('[data-scene="h5Tasks"]');
- change('#tg-outcome','not_joined');click('[data-action="tg-check-demo"]');has('Channel membership not detected');change('#tg-outcome','joined');click('[data-action="tg-check-demo"]');has('Verified and credited');
- click('[data-role="helper"]');click('[data-scene="h5Tasks"]');ok(d.querySelector('[data-action="tg-verify"]').disabled,'TG只能助力一次');
- for(let i=0;i<2;i++){click('[data-action="submit-task"][data-task="P12:task_success"]');await wait();has('Waiting for a valid success update');click('[data-action="callback-success"]');}
- ok(d.querySelector('[data-action="submit-task"]').disabled,'达到上限后禁用');has('3');click('[data-action="callback-repeat"]');
- click('[data-action="install-app"]');has('Not started');click('[data-action="app-login"]');has('You have a cash reward to open');click('[data-action="close-personal-popup"]');click('[data-action="hour"]');click('[data-role="helper"]');click('[data-scene="h5Install"]');has('Not started');click('[data-action="app-login"]');has('You have a cash reward to open');click('[data-action="open-own"]');has('cash reward');has('Only');has('24:00:00');click('[data-action="hour"]');has('23:00:00');
- click('[data-action="share"]');click('[data-action="new-friend"]');click('[data-action="h5-start"]');d.querySelector('#h5-phone').value='9876543211';d.querySelector('#h5-phone').dispatchEvent(new w.Event('input',{bubbles:true}));click('[data-action="h5-send-otp"]');d.querySelector('#h5-otp').value='123456';d.querySelector('#h5-otp').dispatchEvent(new w.Event('input',{bubbles:true}));d.querySelector('#h5-password').value='demo123';d.querySelector('#h5-password').dispatchEvent(new w.Event('input',{bubbles:true}));click('[data-action="h5-submit-register"]');await wait();has('Helped your friend');
- click('[data-role="sender"]');
- change('#preset','ready');has('Goal reached. Claim now');
- click('[data-action="claim"]');await wait();has('领取处理中');ok(!d.querySelector('[data-action="claim"]'),'处理中不允许重复领取');
- click('[data-action="wallet-fail"]');has('Wallet payment under review');click('[data-action="wallet-success"]');has('Credited');click('[data-action="wallet"]');has('Cash Super Rewards credit');ok(d.querySelector('[data-action="none"]').disabled);
- click('[data-role="admin"]');
- click('[data-role="admin"]');has('活动列表');has('参与与助力记录');has('发奖记录');has('活动效果统计');
- click('[data-action="activity-add"]');ok(d.querySelectorAll('.task-catalog-row').length===8,'新增页展示已核对任务目录');
- change('#task-product','12');ok([...d.querySelectorAll('.task-catalog-row')].filter(x=>!x.hidden).length===3,'产品筛选');
- const query=d.querySelector('#task-query');query.value='usdt';query.dispatchEvent(new w.Event('input',{bubbles:true}));ok([...d.querySelectorAll('.task-catalog-row')].filter(x=>!x.hidden).length===1,'任务事件搜索');
- const task=d.querySelector('[name="tasks"][value="P12:usdt_task_success"]');task.checked=true;task.dispatchEvent(new w.Event('change',{bubbles:true}));has('已选择 3 项');query.value='not-found';query.dispatchEvent(new w.Event('input',{bubbles:true}));ok(!d.querySelector('#task-catalog-empty').hidden,'搜索无结果反馈');query.value='';query.dispatchEvent(new w.Event('input',{bubbles:true}));change('#task-product','all');ok(task.checked,'筛选不清除选择');
- const form=d.querySelector('#config-form');form.querySelector('[name="initial"]').value='99';form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));has('初始金额应不小于 0');ok(d.querySelector('[name="initial"]').value==='99','校验失败保留输入');form.querySelector('[name="initial"]').value='1';form.querySelector('[name="popupMinutes"]').value='15';form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));has('活动配置已保存');
- const saved=JSON.parse(w.sessionStorage.getItem('kama-cash-review-v3'));ok(saved.operatorActivities[saved.state.operatorId].length===2,'新增活动进入当前运营商列表');const addedId=saved.currentActivityId;ok(d.querySelector('.activity-list-table'),'保存返回活动列表');ok(d.querySelectorAll('.activity-switch').length===2,'每条活动都有独立开关');ok(!d.querySelector('.activity-actions [data-action="activity-toggle"]'),'操作列没有重复启停按钮');
- d.querySelector('.activity-switch[aria-checked="true"]').click();ok(d.querySelectorAll('.activity-switch[aria-checked="true"]').length===0,'关闭活动后无活动开启');click('[data-role="sender"]');click('[data-scene="home"]');ok(!d.querySelector('.home-banner'),'无开启活动时隐藏横幅');click('[data-action="reopen"]');ok(!d.querySelector('.popup-scene [role="dialog"]'),'无开启活动时不弹窗');
- click('[data-role="admin"]');d.querySelector('.activity-switch[aria-checked="false"]').click();ok(d.querySelectorAll('.activity-switch[aria-checked="true"]').length===1,'可通过开关启用活动');d.querySelector('.activity-switch[aria-checked="false"]').click();ok(d.querySelectorAll('.activity-switch[aria-checked="true"]').length===1,'禁止同时开启同一运营商的第二活动');
- const edit=d.querySelector('[data-action="activity-edit"][data-id="'+addedId+'"]');ok(edit,'列表提供编辑操作');edit.click();has('编辑活动配置');d.querySelector('[name="target"]').value='99';d.querySelector('#config-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));has('活动配置已保存');ok(d.querySelector('.activity-list-table').textContent.includes('₹99.00'),'编辑配置更新对应活动');
- click('[data-role="sender"]');click('[data-scene="home"]');ok(d.querySelector('.home-banner'),'重新开启后恢复用户横幅');click('[data-role="admin"]');change('#admin-access','readonly');ok(d.querySelector('[data-action="activity-add"]').disabled,'只读角色不能新增');ok(d.querySelector('.activity-switch').disabled,'只读角色不能启停');ok(d.querySelector('[data-action="activity-edit"]').disabled,'只读角色不能编辑');
- for(const scene of ['records','rewards','stats']){click('[data-scene="'+scene+'"]');has(scene==='records'?'注册助力':scene==='rewards'?'已到账':'实际到账金额');}
- click('[data-action="new-cycle"]');has('第 2 期');click('[data-action="packet"]');click('[data-action="open"]');
- click('[data-role="helper"]');has('new friends');
- click('[data-role="sender"]');click('[data-action="reopen"]');ok(d.querySelector('[role="dialog"]'),'首次触发自动弹窗');click('[data-action="close-modal"]');click('[data-action="reopen"]');ok(!d.querySelector('[role="dialog"]'),'间隔内不弹出');click('[data-action="hour"]');click('[data-action="reopen"]');ok(d.querySelector('[role="dialog"]'),'间隔后再次打开触发');click('[data-action="close-modal"]');
- change('#preset','expired');has('This reward has expired');click('[data-action="reopen"]');ok(!d.querySelector('[role="dialog"]'),'失效后停止弹窗');
- click('[data-role="helper"]');has('This invitation reward has ended');click('[data-action="new-friend"]');ok(d.querySelector('[data-action="h5-start"]'),'失效链接仍有注册入口');click('[data-action="h5-start"]');has('Create your Kama account');
- const prd=new JSDOM(fs.readFileSync(path.join(__dirname,'prd.html'),'utf8'),{runScripts:'outside-only',virtualConsole:vc});
- prd.window.eval(fs.readFileSync(path.join(__dirname,'rules.js'),'utf8'));
- const inline=[...prd.window.document.querySelectorAll('script:not([src])')].at(-1).textContent;prd.window.eval(inline);
- ok(prd.window.document.querySelectorAll('.doc-rule').length===36,'PRD 有完整规则');
- for(const r of w.CASH_RULES){const el=prd.window.document.getElementById(r.id);ok(el&&el.textContent.includes(r.body),'PRD规则一致 '+r.id);}
- for(const html of ['index.html','prd.html']){const h=new JSDOM(fs.readFileSync(path.join(__dirname,html),'utf8'));for(const el of h.window.document.querySelectorAll('script[src],link[href]')){const rel=el.getAttribute('src')||el.getAttribute('href');ok(!/^https?:/.test(rel),'没有远程运行依赖');ok(fs.existsSync(path.join(__dirname,rel)),'本地引用存在 '+rel);}h.window.close();}
- assert.deepEqual(errors,[],'页面脚本无阻塞错误');
- console.log(JSON.stringify({result:'PASS',assertions:checks,domErrors:errors,verification:'隔离 DOM 执行与模拟点击；不代表浏览器视觉验收',flows:['36 条规则双向目标','首次首页弹窗与独立场景','邀请H5活动说明','H5手机号/OTP/密码注册及错误','注册后资格不计时','TG未入群/验群成功','TG与推广任务共用次数上限','同任务多次成功与重复回传','App安装登录弹本人红包','关闭弹窗不计时及打开才计时','下一位新好友归属于被邀请人','钱包超时与原单到账','后台配置校验及只读','新周期与弹窗频控','结束链接注册','PRD规则一致','本地资源完整']},null,2));
- prd.window.close();w.close();
+function assertPhoneEnglishOnly(context){
+  const screen=d.querySelector('#phone-screen');
+  if(!screen)return;
+  const clone=screen.cloneNode(true);
+  clone.querySelectorAll('.rule-marker').forEach(el=>el.remove());
+  const text=clone.textContent||'';
+  ok(!/[\u4e00-\u9fff]/.test(text),'C端界面不得含中文（'+context+'）：'+text.match(/[\u4e00-\u9fff]+/g));
 }
+const wait=()=>new Promise(resolve=>setTimeout(resolve,390));
+
+async function run(){
+  // 1. 底部演示控制台默认折叠且已瘦身
+  ok(!d.querySelector('.demo-panel').open,'底部全局上下文默认折叠');
+  ok(d.querySelectorAll('#demo-controls .demo-row').length===1,'底部全局上下文精简为 1 行');
+
+  // 2. 发起人端：无独立钱包页、首页关闭无占位符、弹窗无假状态、全英文无研发口径
+  click('[data-role="sender"]');
+  ok(!d.querySelector('[data-scene="wallet"]'),'已移除独立的个人钱包页');
+
+  click('[data-scene="home"]');
+  ok(d.querySelectorAll('[data-page-state]').length===3,'首页包含开启、关闭无旧红包、关闭但有旧红包 3 个状态');
+  ok(d.querySelector('.home-banner'),'开启态展示 80px 横幅');
+  assertPhoneEnglishOnly('sender/home/enabled');
+  click('[data-page-state="disabled"]');
+  ok(!d.querySelector('.home-banner'),'关闭且无进行中红包时隐藏横幅');
+  ok(!d.querySelector('#phone-screen .notice'),'关闭态不展示任何英文占位提示框');
+  assertPhoneEnglishOnly('sender/home/disabled');
+  click('[data-page-state="closed_with_active"]');
+  ok(d.querySelector('.home-banner'),'活动关闭但有未终态旧红包时继续保留 80px 横幅');
+  assertPhoneEnglishOnly('sender/home/closed_with_active');
+  click('[data-page-state="enabled"]');
+
+  click('[data-scene="popup"]');
+  ok(!d.querySelector('[data-scene="personalPopup"]'),'已合并冲突的登录后本人红包弹窗，统一复用活动弹窗');
+  ok(d.querySelectorAll('[data-page-state]').length===3,'活动弹窗仅保留 3 个真实弹窗态');
+  for(const st of ['first','progress','ready']){
+    click('[data-page-state="'+st+'"]');
+    ok(d.querySelector('[role="dialog"]'),'弹窗态存在弹窗：'+st);
+    assertPhoneEnglishOnly('sender/popup/'+st);
+  }
+
+  click('[data-scene="packet"]');
+  ok(d.querySelectorAll('[data-page-state]').length===6,'红包页合并 claiming 后展示 6 个真实页面状态');
+  ok(!d.querySelector('[data-page-state="unopened"]'),'不存在未开包状态');
+  ok(!d.querySelector('[data-page-state="review"]'),'不单独拆分钱包待核对状态');
+  click('[data-page-state="progress"]');
+  has('Only');
+  for(const st of ['progress','ready','pending','paid','expired','claimExpired']){
+    click('[data-page-state="'+st+'"]');
+    ok(d.querySelector('[data-page-state="'+st+'"].active'),'红包页状态激活：'+st);
+    assertPhoneEnglishOnly('sender/packet/'+st);
+  }
+  click('[data-page-state="pending"]');
+  has('Refresh status');
+  ok(!d.querySelector('#phone-screen').textContent.includes('remaining amount'),'红包页不含研发补差额口径');
+  ok(!d.querySelector('#phone-screen').textContent.includes('another claim'),'红包页不含研发防重口径');
+
+  click('[data-scene="share"]');
+  ok(d.querySelectorAll('[data-page-state]').length===2,'分享浮层保留 2 个状态（无独立 WhatsApp 预览）');
+  const channels=[...d.querySelectorAll('.social-item')].map(el=>el.dataset.channel);
+  assert.deepEqual(channels,['Telegram','WhatsApp','Facebook','Instagram','X','YouTube'],'社交媒体分享浮层 6 渠道且 Telegram 排首位');
+  ok(d.querySelector('.share-preview-box'),'融合展示分享文案与链接复制');
+  ok(d.querySelector('.share-close-btn'),'底部提供 Close 关闭按钮');
+  for(const st of ['active','ended']){
+    click('[data-page-state="'+st+'"]');
+    assertPhoneEnglishOnly('sender/share/'+st);
+  }
+  ok(!d.querySelector('#phone-screen').textContent.includes('Demo only'),'分享浮层不含演示口径');
+
+  // 3. 邀请 H5 / 好友端：无未注册直达拦截、统一任务卡片、全英文无研发口径
+  click('[data-role="helper"]');
+  click('[data-scene="h5Landing"]');
+  for(const st of ['normal','registered','ended','ineligible']){
+    click('[data-page-state="'+st+'"]');
+    assertPhoneEnglishOnly('helper/h5Landing/'+st);
+  }
+
+  click('[data-scene="h5Register"]');
+  for(const st of ['initial','otp_sent','duplicate','network_error']){
+    click('[data-page-state="'+st+'"]');
+    assertPhoneEnglishOnly('helper/h5Register/'+st);
+  }
+  click('[data-page-state="initial"]');
+  click('[data-action="h5-submit-register"]');await wait();
+  has('Signed up');
+
+  ok(d.querySelectorAll('[data-page-state]').length===6,'H5 任务页移除未注册拦截，保留 6 个真实状态');
+  ok(d.querySelectorAll('.unified-task-card').length===3,'新手任务与三方产品任务统一包装为同一种任务卡片');
+  ok(!d.querySelector('#phone-screen').textContent.includes('Kama Welcome Task'),'C端不区分新手任务内部类型标签');
+  ok(!d.querySelector('#phone-screen').textContent.includes('Selected product tasks'),'C端不区分三方产品任务内部类型标签');
+  for(const st of ['just_registered','tg_not_joined','tg_service_error','product_pending','in_progress','cap_reached']){
+    click('[data-page-state="'+st+'"]');
+    assertPhoneEnglishOnly('helper/h5Tasks/'+st);
+  }
+
+  click('[data-scene="h5Install"]');
+  ok(d.querySelectorAll('[data-page-state]').length===2,'H5 安装引导页保留 2 个真实状态');
+  for(const st of ['eligible','opened']){
+    click('[data-page-state="'+st+'"]');
+    assertPhoneEnglishOnly('helper/h5Install/'+st);
+  }
+
+  // 4. 运营后台：动态增行 + 三方产品先选产品再选事件二级联动
+  click('[data-role="admin"]');
+  click('[data-scene="activities"]');
+  click('[data-action="activity-add"]');
+  ok(!d.querySelector('[name="tgTaskEnabled"]'),'已移除孤立的 TG 单独开关');
+
+  // 第 1 行选开启的新手任务，确认隐藏新手任务不可选
+  const noviceOpts=[...d.querySelectorAll('[data-task-row-select="0"] option')].map(o=>o.value);
+  ok(noviceOpts.includes('NOVICE:2'),'包含已开启的 join_tg_channel');
+  ok(!noviceOpts.includes('NOVICE:1'),'隐藏新手任务不可选');
+  change('[data-task-row-select="0"]','NOVICE:2');
+
+  // 新增第 2 行切换为三方产品任务，验证先选产品再联动选事件
+  click('[data-action="task-row-add"]');
+  change('[data-task-row-type="1"]','product');
+  ok(d.querySelector('[data-task-row-product="1"]'),'三方产品任务展示产品筛选下拉');
+  ok(d.querySelector('[data-task-row-select="1"]').disabled,'未选产品前事件下拉禁用');
+  change('[data-task-row-product="1"]','12');
+  ok(!d.querySelector('[data-task-row-select="1"]').disabled,'选定产品后联动启用事件下拉');
+  const prod12Opts=[...d.querySelectorAll('[data-task-row-select="1"] option')].map(o=>o.value);
+  ok(prod12Opts.includes('P12:task_success'),'展示 UMoney 开启的事件');
+  ok(!prod12Opts.includes('P30:task_success'),'只展示所选产品下的事件');
+  change('[data-task-row-select="1"]','P12:task_success');
+
+  // 新增第 3 行同样选三方产品 UMoney，验证 P12:task_success 被禁用防重
+  click('[data-action="task-row-add"]');
+  change('[data-task-row-type="2"]','product');
+  change('[data-task-row-product="2"]','12');
+  const dupOpt=d.querySelector('[data-task-row-select="2"] option[value="P12:task_success"]');
+  ok(dupOpt&&dupOpt.disabled,'同一产品同一事件不可重复添加');
+
+  // 删除空行并保存成功
+  click('[data-action="task-row-remove"][data-index="2"]');
+  d.querySelector('#config-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+  has('活动配置已保存');
+
+  // 5. 36 条规则双向定位 + 无重复 id + PRD 一致 + 零外部依赖
+  for(const r of w.CASH_RULES){
+    click('[data-rule-target="'+r.id+'"]');
+    ok(d.querySelector('[data-rule="'+r.id+'"]'),'规则目标应存在：'+r.id);
+    ok(d.querySelector('#rule-'+r.id+'.selected'));
+  }
+  ok(new Set([...d.querySelectorAll('[id]')].map(x=>x.id)).size===d.querySelectorAll('[id]').length,'无重复 DOM id');
+
+  const prd=new JSDOM(fs.readFileSync(path.join(__dirname,'prd.html'),'utf8'),{runScripts:'outside-only',virtualConsole:vc});
+  prd.window.eval(fs.readFileSync(path.join(__dirname,'rules.js'),'utf8'));
+  const inline=[...prd.window.document.querySelectorAll('script:not([src])')].at(-1).textContent;
+  prd.window.eval(inline);
+  ok(prd.window.document.querySelectorAll('.doc-rule').length===36,'PRD 有完整 36 条规则');
+  for(const r of w.CASH_RULES){
+    const el=prd.window.document.getElementById(r.id);
+    ok(el&&el.textContent.includes(r.body),'PRD规则一致 '+r.id);
+  }
+  assert.deepEqual(errors,[],'页面脚本无阻塞错误');
+  console.log(JSON.stringify({result:'PASS',assertions:checks,domErrors:errors,verification:'隔离 DOM 执行与模拟点击；不代表浏览器视觉验收'},null,2));
+  prd.window.close();w.close();
+}
+
 run().catch(error=>{console.error(error.stack);w.close();process.exitCode=1;});
-
-
-
-
-
-

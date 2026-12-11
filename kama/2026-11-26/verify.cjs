@@ -40,7 +40,14 @@ for(const kind of ['old','previous','other']){const s=setup();E.friend(s,kind);o
  const s=ready();E.friend(s);const r=E.register(s);ok(r.ok,'达标后的分享链接仍可注册');eq(r.amount,0);eq(s.packet.progress,5000);
 }
 {
- const c=E.clone(E.defaults);eq(E.validate(c),'');for(const [key,value] of [['initial',c.target],['target',-1],['registration',0],['taskCap',1.5],['popupMinutes',0],['end',c.start]]){const bad=E.clone(c);bad[key]=value;ok(E.validate(bad),key+'校验');}const noTasks=E.clone(c);noTasks.tasks=[];noTasks.tgTaskEnabled=false;ok(E.validate(noTasks),'关闭TG后须至少选一项推广任务');
+ const c=E.clone(E.defaults);eq(E.validate(c),'');
+ for(const [key,value] of [['initial',c.target],['target',-1],['registration',0],['taskCap',1.5],['popupMinutes',0],['end',c.start]]){const bad=E.clone(c);bad[key]=value;ok(E.validate(bad),key+'校验');}
+ const noTasks=E.clone(c);noTasks.taskItems=[];ok(E.validate(noTasks),'无任务行校验阻断');
+ const emptyRow=E.clone(c);emptyRow.taskItems=[{type:'novice',taskId:''}];ok(E.validate(emptyRow),'空任务行校验阻断');
+ const dupNovice=E.clone(c);dupNovice.taskItems=[{type:'novice',taskId:'NOVICE:2'},{type:'novice',taskId:'NOVICE:2'}];ok(E.validate(dupNovice).includes('不可重复'),'同一新手任务不可重复添加');
+ const dupProduct=E.clone(c);dupProduct.taskItems=[{type:'product',taskId:'P12:task_success'},{type:'product',taskId:'P12:task_success'}];ok(E.validate(dupProduct).includes('不可重复'),'同一产品同一事件不可重复添加');
+ const hiddenNovice=E.clone(c);hiddenNovice.taskItems=[{type:'novice',taskId:'NOVICE:1'}];ok(E.validate(hiddenNovice,{enabledNoviceIds:new Set(['NOVICE:2','NOVICE:3','NOVICE:78']),enabledProductIds:new Set(['P12:task_success'])}).includes('未开启'),'未开启新手任务不可保存');
+ const disabledProd=E.clone(c);disabledProd.taskItems=[{type:'product',taskId:'P30:legacy_disabled'}];ok(E.validate(disabledProd,{enabledNoviceIds:new Set(['NOVICE:2']),enabledProductIds:new Set(['P12:task_success'])}).includes('未开启'),'未开启三方事件不可保存');
 }
 {
  const s=E.create();s.config.initial=4500;s.config.registration=100;s.config.taskAmount=300;E.open(s);E.friend(s);E.register(s);task(s);eq(task(s).amount,100,'最后任务助力只补差');eq(s.packet.progress,5000);eq(E.active(s).taskCount,2);
@@ -66,5 +73,8 @@ for(const kind of ['old','previous','other']){const s=setup();E.friend(s,kind);o
 {
  const s=ready(),before=s.packet.progress,b=E.friend(s);ok(E.register(s).ok,'结束链接仍可注册');eq(s.packet.progress,before);ok(s.giftEntitlements[b.userId]);eq(E.packetFor(s,b.userId),null);ok(!E.register(s).ok,'重复注册不重复资格');
 }
-console.log(JSON.stringify({result:'PASS',assertions:count,coverage:['红包及既有规则','H5注册立即助力与资格分离','App登录/关闭不计时','App打开才计时及重复打开','TG机器人验群失败与成功','TG/推广任务共享次数上限','被邀请人自开红包与新邀请归属','首次弹窗与后续分钟频控','新旧周期','领取时限及原单核对','金额与配置校验']},null,2));
+{
+ const s=ready();ok(E.popup(s),'达标后首次强提醒弹出');ok(!E.popup(s),'达标后 24 小时内不重复弹出');E.advance(s,23);ok(!E.popup(s),'未满 24 小时仍不弹出');E.advance(s,1);ok(E.popup(s),'满 24 小时再次强提醒弹出');E.claim(s);ok(!E.popup(s),'申请领取后停止弹窗');
+}
+console.log(JSON.stringify({result:'PASS',assertions:count,coverage:['红包及既有规则','H5注册立即助力与资格分离','App登录/关闭不计时','App打开才计时及重复打开','TG机器人验群失败与成功','TG/推广任务共享次数上限','被邀请人自开红包与新邀请归属','首次弹窗与后续分钟频控','达标每24小时强提醒1次','新旧周期','领取时限及原单核对','金额与配置校验']},null,2));
 
