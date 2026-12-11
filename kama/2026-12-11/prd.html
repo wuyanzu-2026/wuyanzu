@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>运营商后台 · 注册助力阶梯配置需求文档</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="rules.js"></script>
+</head>
+<body class="prd-page">
+<header class="prd-header">
+  <a class="studio-brand" href="index.html">
+    <span class="brand-icon">k</span>
+    <span>活动配置 · 注册助力阶梯需求文档</span>
+  </a>
+  <div class="header-actions">
+    <span class="version-pill">已批准 · v1.0</span>
+    <a class="text-link" href="index.html">打开交互原型 ↗</a>
+    <button class="quiet" type="button" onclick="window.print()">打印 / 保存 PDF</button>
+  </div>
+</header>
+
+<div class="doc-layout">
+  <nav class="doc-nav" aria-label="需求文档目录">
+    <h2>文档目录</h2>
+    <a href="#overview">01 本次修改背景与范围</a>
+    <a href="#tiers">02 默认阶梯与后台字段校验</a>
+    <a href="#server-calc">03 服务端算额与返回口径</a>
+    <a href="#rules">04 结构化业务规则</a>
+    <a href="#acceptance">05 验收标准</a>
+  </nav>
+
+  <article class="doc-content">
+    <h1>运营商后台 · 活动配置：注册助力阶梯递减需求文档</h1>
+    <p class="doc-caption">版本 v1.0 · 2026-12-11 · 仅包含本次增量修改内容，不包含其他既有活动模块</p>
+
+    <section id="overview">
+      <h2>01 / 本次修改背景与范围</h2>
+      <p>为精细化控制拉新成本，现对<strong>运营商后台 → 活动配置</strong>中的「注册助力金额」进行专项改造：由原先单一固定金额，升级为<strong>随用户邀请的注册助力人数递增而递减的阶梯配置</strong>，且每次发放金额完全由<strong>服务端计算好后返回给前端</strong>。</p>
+      <ul>
+        <li><strong>本次修改范围</strong>：运营商后台「活动列表」奖励配置列的阶梯摘要展示、「活动配置（新增 / 编辑）」中的注册助力人数范围与金额范围阶梯表单、保存校验与快照规则，以及服务端按本期红包累计人数算额（1 位小数随机/固定 + 剩余差额封顶）并返回给前端的接口口径。</li>
+        <li><strong>不在本次范围内</strong>：App 首页、弹窗、分享浮层、H5 注册与任务流、指定推广任务配置、发奖记录与效果统计等既有模块均保持不变。</li>
+      </ul>
+    </section>
+
+    <section id="tiers">
+      <h2>02 / 默认阶梯与后台字段校验</h2>
+      <p>后台移除原单一固定注册助力金额输入框，新增「注册助力阶梯配置」，人数阈值与金额上下限均支持修改，并支持动态新增/删除中间档位。默认预置以下 4 档：</p>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr><th>档位</th><th>注册助力人数范围（本期累计）</th><th>单次助力金额范围（₹）</th><th>发放方式</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>#1</td><td>0–5 人（本期第 1～5 人）</td><td>₹4.5 – ₹5.5</td><td>1 位小数随机</td></tr>
+            <tr><td>#2</td><td>6–10 人（本期第 6～10 人）</td><td>₹2.5 – ₹3.4</td><td>1 位小数随机</td></tr>
+            <tr><td>#3</td><td>11–40 人（本期第 11～40 人）</td><td>₹0.5 – ₹1.4</td><td>1 位小数随机</td></tr>
+            <tr><td>#4（兜底档）</td><td>大于 40 人（本期第 41 人及以上）</td><td>₹0.1 – ₹0.1（固定 ₹0.1）</td><td>固定金额</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li><strong>人数区间校验</strong>：至少 1 档；第 1 档起始人数必须为 <code>0</code>；中间档截止人数为不小于起始人数的正整数，且下一档起始人数必须等于上一档截止人数 + 1（无断层、无重叠）；最后一档必须为无上限兜底档（大于上一档上限人数），不可删除。</li>
+        <li><strong>金额校验</strong>：每档最小金额与最大金额均须 <code>&gt; 0</code>、最多 <strong>1 位小数</strong>（0.1 步长），且 <code>最小金额 ≤ 最大金额</code>；当 <code>最小金额 = 最大金额</code> 时自动作为固定金额发放。</li>
+        <li><strong>生效范围与权限</strong>：保存后仅对<strong>新开红包</strong>生效，已开红包继续沿用开包时规则快照；只读角色禁用全部编辑与保存操作。</li>
+      </ul>
+    </section>
+
+    <section id="server-calc">
+      <h2>03 / 服务端算额与返回口径</h2>
+      <p>前端不自行生成随机数；每次被邀请新好友完成注册并锁定邀请归属时，由服务端按以下公式完成计算、落库并将实际发放金额返回给前端：</p>
+      <pre class="doc-pre">1. 统计维度：按发起人【本期红包】已累计获得的注册助力人数计数（新一期活动重开红包时重置为 0）
+2. 档位匹配：nth = 本期已累计注册助力人数 + 1，命中满足 minCount ≤ nth ≤ maxCount（末档 maxCount = null）的档位
+3. 原始算额：
+   - 若 minAmount === maxAmount：rawAmount = minAmount（固定金额，如 &gt;40 人固定 ₹0.1）
+   - 若 minAmount &lt;  maxAmount：在 [minAmount, maxAmount] 闭区间内按 0.1 步长均匀随机生成（保留 1 位小数）
+4. 差额封顶：grantedAmount = min(rawAmount, 红包目标金额 - 当前已攒进度)
+5. 返回前端：服务端将 grantedAmount（实际发放金额）、registerHelpRank（本期次序）与 remainingGapAfter 返回前端展示</pre>
+      <p><strong>服务端返回报文示例（JSON）：</strong></p>
+      <pre class="doc-pre">{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "cycle": 1,
+    "registerHelpRank": 6,
+    "matchedRange": "6–10 人",
+    "calcMode": "RANDOM_1DP",
+    "calculatedAmount": 2.9,
+    "grantedAmount": 2.9,
+    "cappedByRemainingGap": false,
+    "remainingGapAfter": 8.22
+  }
+}</pre>
+    </section>
+
+    <section id="rules">
+      <h2>04 / 结构化业务规则（与原型右侧同源）</h2>
+      <p>以下规则与交互原型右侧标注栏共享唯一数据源 <code>rules.js</code>（<code>R-001</code>～<code>R-006</code>）。</p>
+      <div id="doc-rules"></div>
+    </section>
+
+    <section id="acceptance">
+      <h2>05 / 验收标准</h2>
+      <ol>
+        <li>后台活动配置页默认预置 4 档注册助力阶梯（0–5 人 4.5–5.5 随机、6–10 人 2.5–3.4 随机、11–40 人 0.5–1.4 随机、大于 40 人固定 0.1），人数与金额均支持修改，支持动态增删中间档位。</li>
+        <li>修改上一档截止人数时自动联动下一档起始人数；人数断层、重叠、末档非兜底、金额 ≤ 0、超过 1 位小数或最小金额大于最大金额时，前后端均阻断保存并明确提示。</li>
+        <li>服务端按发起人本期红包累计注册助力人数准确匹配各档位，生成保留 1 位小数的随机/固定金额，严格受剩余差额封顶，新一期重开红包时人数计数归零。</li>
+        <li>每次助力发放金额均由服务端计算并返回给前端，已开红包保持开包时的阶梯规则快照，只读角色不可修改。</li>
+      </ol>
+    </section>
+  </article>
+</div>
+
+<script>
+document.getElementById('doc-rules').innerHTML = window.TIER_RULES.map(function(r){
+  var logicHtml = '<ul>' + r.logic.map(function(item){ return '<li>' + item + '</li>'; }).join('') + '</ul>';
+  var gwtHtml = '<div><strong>前提</strong> ' + r.gwt.given + '</div><div><strong>操作</strong> ' + r.gwt.when + '</div><div><strong>结果</strong> ' + r.gwt.then + '</div>';
+  return '<article class="doc-rule" id="' + r.id + '">' +
+    '<h3><span class="rule-id">' + r.id + '</span> ' + r.title + ' <span class="tag' + (r.change === '修改' ? ' modified' : '') + '">' + r.change + '</span></h3>' +
+    '<p>' + r.body + '</p>' +
+    '<div class="doc-rule-grid">' +
+      '<div class="doc-rule-row"><span class="doc-k">触发条件</span><span>' + r.trigger + '</span></div>' +
+      '<div class="doc-rule-row"><span class="doc-k">核心逻辑</span>' + logicHtml + '</div>' +
+      '<div class="doc-rule-row doc-rule-warn"><span class="doc-k">异常反馈</span><span>' + r.exception + '</span></div>' +
+      '<div class="doc-rule-row"><span class="doc-k">验收场景</span><div>' + gwtHtml + '</div></div>' +
+    '</div>' +
+  '</article>';
+}).join('');
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>运营商后台 · 活动列表与注册助力阶梯配置原型</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="task-catalog.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="rules.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body class="fullscreen-workbench">
+<header class="review-header">
+  <div class="header-top-row">
+    <div class="header-brand-block">
+      <a class="studio-brand" href="index.html">
+        <span class="brand-icon">k</span>
+        <span class="brand-title">运营商后台 · 注册助力阶梯配置</span>
+      </a>
+      <p class="header-brief">仅包含本次修改：运营商后台「活动列表」阶梯摘要与「活动配置」注册助力人数范围/金额范围阶梯配置，及对应服务端算额规则。</p>
+    </div>
+    <div class="header-actions">
+      <button class="quiet mobile-rules-btn" id="mobile-rules-toggle" type="button">规则 <span id="mobile-rules-badge">0</span></button>
+      <button class="quiet" id="toggle-annotations" type="button" aria-pressed="true">隐藏标注</button>
+      <a class="text-link" href="prd.html" target="_blank">需求文档 ↗</a>
+      <button class="quiet" id="reset" type="button">重置</button>
+    </div>
+  </div>
+  <div class="header-nav-row">
+    <div class="mode-tabs" role="tablist" aria-label="本次修改页面">
+      <button type="button" role="tab" data-scene-tab="activities" aria-selected="true"><span>01</span> 活动列表</button>
+      <button type="button" role="tab" data-scene-tab="config" aria-selected="false"><span>02</span> 活动配置（新增 / 编辑）</button>
+    </div>
+  </div>
+</header>
+
+<main class="review-main">
+  <div class="workspace">
+    <section class="prototype-column" aria-label="交互原型">
+      <div class="prototype-toolbar">
+        <span id="scene-title">活动列表</span>
+        <div id="state-bar" class="state-bar" aria-label="当前页面状态切换"></div>
+      </div>
+      <div class="prototype-body" id="prototype-body">
+        <nav id="scene-nav" class="scene-nav" aria-label="页面导航"></nav>
+        <div id="product-mount" class="product-mount"></div>
+      </div>
+      <details class="demo-panel">
+        <summary><span>全局上下文</span><small>运营商与后台权限切换（默认收起）</small></summary>
+        <div id="demo-controls" class="demo-content"></div>
+      </details>
+    </section>
+
+    <div class="workspace-resizer" id="rules-resizer" role="separator" aria-orientation="vertical" aria-label="拖动调整右侧规则区域宽度（双击重置）" title="拖动调整宽度，双击恢复默认" tabindex="0"></div>
+    <div class="mobile-drawer-backdrop" id="mobile-rules-backdrop" aria-hidden="true"></div>
+
+    <aside class="rules-panel" id="rules-panel" aria-label="规则标注">
+      <div class="rules-heading">
+        <h2>需求规则 <span id="rules-count">6</span></h2>
+        <div class="rules-heading-right">
+          <span class="link-indicator">↔ 双向定位</span>
+          <button type="button" class="mobile-rules-close" id="mobile-rules-close" aria-label="关闭规则抽屉">关闭</button>
+        </div>
+      </div>
+      <div class="rules-toolbar">
+        <div class="rules-scope" role="tablist" aria-label="规则范围">
+          <button type="button" class="scope-btn active" data-rule-scope="current">本页规则 <span id="current-rules-count">0</span></button>
+          <button type="button" class="scope-btn" data-rule-scope="all">全部规则 <span id="all-rules-count">6</span></button>
+        </div>
+        <div class="rules-filters" aria-label="按变更筛选">
+          <button type="button" class="filter-chip active" data-rule-filter="all">全部</button>
+          <button type="button" class="filter-chip" data-rule-filter="新增">新增</button>
+          <button type="button" class="filter-chip" data-rule-filter="修改">修改</button>
+        </div>
+      </div>
+      <div class="rules-list" id="rules-list"></div>
+    </aside>
+  </div>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
