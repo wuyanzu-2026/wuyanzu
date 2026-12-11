@@ -223,7 +223,7 @@
 
     .repo-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
       gap: 12px;
     }
 
@@ -259,14 +259,23 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      min-width: 0;
+      flex: 1;
       font-weight: 600;
-      font-size: 15px;
+      font-size: 14px;
       color: #f8fafc;
+    }
+
+    .repo-check span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .repo-check input {
       width: 16px;
       height: 16px;
+      flex-shrink: 0;
       accent-color: var(--cyan);
       cursor: pointer;
     }
@@ -287,6 +296,8 @@
       border-radius: 6px;
       padding: 3px 8px;
       cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
       transition: all 0.15s;
     }
 
@@ -666,10 +677,12 @@
 
   <script>
     const REPOS = [
-      { id: "ChaloFit", label: "记步", fullName: "maomengen092/ChaloFit", branch: "main", filePath: "app-ads.txt" },
-      { id: "FactSurveyGlobal", label: "答题", fullName: "maomengen092/FactSurveyGlobal", branch: "main", filePath: "app-ads.txt" },
-      { id: "JalSip", label: "喝水", fullName: "maomengen092/JalSip", branch: "main", filePath: "app-ads.txt" },
-      { id: "TestAppAds", label: "测试", fullName: "maomengen092/TestAppAds", branch: "main", filePath: "app-ads.txt" }
+      { id: "ChaloFit", label: "记步", fullName: "WX1704/ChaloFit", branch: "main", filePath: "app-ads.txt" },
+      { id: "FactSurveyGlobal", label: "答题", fullName: "WX1704/FactSurveyGlobal", branch: "main", filePath: "app-ads.txt" },
+      { id: "JalSip", label: "喝水", fullName: "WX1704/JalSip", branch: "main", filePath: "app-ads.txt" },
+      { id: "Rummy-Card-Grove", label: "Rummy-Card-Grove", fullName: "WX1704/Rummy-Card-Grove", branch: "main", filePath: "app-ads.txt" },
+      { id: "Ludo-Rush-Party", label: "Ludo-Rush-Party", fullName: "WX1704/Ludo-Rush-Party", branch: "main", filePath: "app-ads.txt" },
+      { id: "TestAppAds", label: "测试", fullName: "WX1704/TestAppAds", branch: "main", filePath: "app-ads.txt" }
     ];
 
     const TOKEN_STORAGE_KEY = "app_ads_github_pat";
@@ -1184,35 +1197,59 @@
           const uReady = gl.getUniformLocation(prog, "u_ready");
 
           let loadedCount = 0;
-          function loadTexture(unit, url, uniformName) {
+          function loadTextureWithFallback(unit, urls, uniformName) {
             const tex = gl.createTexture();
             gl.activeTexture(gl.TEXTURE0 + unit);
             gl.bindTexture(gl.TEXTURE_2D, tex);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
-
-            const img = new Image();
-            img.onload = () => {
-              gl.activeTexture(gl.TEXTURE0 + unit);
-              gl.bindTexture(gl.TEXTURE_2D, tex);
-              gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-              gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-              gl.generateMipmap(gl.TEXTURE_2D);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-              if (anisoExt && maxAniso > 1) {
-                gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, maxAniso));
-              }
-              loadedCount += 1;
-            };
-            img.src = url;
             gl.uniform1i(gl.getUniformLocation(prog, uniformName), unit);
+
+            let index = 0;
+            function tryNext() {
+              if (index >= urls.length) return;
+              const url = urls[index++];
+              const img = new Image();
+              if (/^https?:/i.test(url)) img.crossOrigin = "anonymous";
+              img.onload = () => {
+                try {
+                  gl.activeTexture(gl.TEXTURE0 + unit);
+                  gl.bindTexture(gl.TEXTURE_2D, tex);
+                  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+                  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+                  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+                  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                  gl.generateMipmap(gl.TEXTURE_2D);
+                  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+                  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                  if (anisoExt && maxAniso > 1) {
+                    gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, maxAniso));
+                  }
+                  loadedCount += 1;
+                } catch {
+                  tryNext();
+                }
+              };
+              img.onerror = tryNext;
+              img.src = url;
+            }
+            tryNext();
           }
 
-          loadTexture(0, "./textures/earth-blue-marble.jpg", "u_texDay");
-          loadTexture(1, "./textures/earth-night.jpg", "u_texNight");
-          loadTexture(2, "./textures/earth-topology.png", "u_texBump");
+          loadTextureWithFallback(
+            0,
+            ["./textures/earth-blue-marble.jpg", "https://unpkg.com/three-globe@2.31.1/example/img/earth-blue-marble.jpg"],
+            "u_texDay"
+          );
+          loadTextureWithFallback(
+            1,
+            ["./textures/earth-night.jpg", "https://unpkg.com/three-globe@2.31.1/example/img/earth-night.jpg"],
+            "u_texNight"
+          );
+          loadTextureWithFallback(
+            2,
+            ["./textures/earth-topology.png", "https://unpkg.com/three-globe@2.31.1/example/img/earth-topology.png"],
+            "u_texBump"
+          );
 
           let ew = 0;
           let eh = 0;
