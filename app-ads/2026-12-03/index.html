@@ -7,7 +7,7 @@
   <style>
     :root {
       --bg: #000104;
-      --card: rgba(6, 9, 20, 0.82);
+      --card: rgba(6, 9, 20, 0.80);
       --input-bg: rgba(2, 4, 10, 0.92);
       --text: #e8edf5;
       --muted: #7c8aa3;
@@ -32,14 +32,11 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
       background-color: var(--bg);
       background-image:
-        radial-gradient(circle at 20% 25%, rgba(255, 255, 255, 0.24) 1px, transparent 1.2px),
-        radial-gradient(circle at 75% 18%, rgba(255, 255, 255, 0.18) 1px, transparent 1.2px),
-        radial-gradient(circle at 42% 72%, rgba(255, 255, 255, 0.15) 1px, transparent 1.2px),
-        radial-gradient(circle at 86% 68%, rgba(165, 180, 252, 0.2) 1px, transparent 1.2px),
-        radial-gradient(ellipse 75% 55% at 25% -10%, rgba(49, 46, 129, 0.14), transparent 70%),
-        radial-gradient(ellipse 65% 50% at 85% 15%, rgba(88, 28, 135, 0.1), transparent 70%),
-        radial-gradient(ellipse 90% 60% at 50% 110%, rgba(30, 58, 138, 0.09), transparent 70%);
-      background-size: 260px 260px, 340px 340px, 420px 420px, 310px 310px, 100% 100%, 100% 100%, 100% 100%;
+        radial-gradient(circle at 18% 22%, rgba(255, 255, 255, 0.22) 1px, transparent 1.2px),
+        radial-gradient(circle at 72% 14%, rgba(255, 255, 255, 0.16) 1px, transparent 1.2px),
+        radial-gradient(circle at 44% 68%, rgba(255, 255, 255, 0.12) 1px, transparent 1.2px),
+        radial-gradient(circle at 86% 62%, rgba(191, 219, 254, 0.18) 1px, transparent 1.2px);
+      background-size: 280px 280px, 360px 360px, 440px 440px, 320px 320px;
       color: var(--text);
       line-height: 1.5;
     }
@@ -586,7 +583,7 @@
   </style>
 </head>
 <body>
-  <canvas id="spaceCanvas"></canvas>
+  <canvas id="spaceCanvas" aria-hidden="true"></canvas>
   <div class="container">
     <div class="header">
       <div>
@@ -1028,12 +1025,16 @@
       const fxCanvas = document.getElementById("spaceCanvas");
       if (!fxCanvas) return;
 
-      // 底层 WebGL 画布绘制 4K 超清深夜 3D 地球，上层 fxCanvas 绘制粒子与射线
+      const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      // 底层 WebGL 画布绘制 4K 超清 NASA 俯瞰夜晚地球地平线 + 蓝色大气层微光 + 右上角恒星太阳耀斑
+      // 上层 fxCanvas 绘制 2D 宇宙星尘粒子（含鼠标连线互动）与慢速流星射线
       const earthCanvas = document.createElement("canvas");
+      earthCanvas.setAttribute("aria-hidden", "true");
       earthCanvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;";
       fxCanvas.parentNode.insertBefore(earthCanvas, fxCanvas);
 
-      // ================= 1. WebGL 4K 超清深夜地球（NASA Black Marble + 地形凹凸 + 16x 各向异性过滤） =================
+      // ================= 1. WebGL 4K 超清夜晚地球地平线（NASA Black Marble + 16x 各向异性过滤 + 5点锐化 + 恒星耀斑） =================
       const gl = earthCanvas.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: false });
       let resizeEarth = () => {};
 
@@ -1059,7 +1060,9 @@
           uniform vec2 u_res;
           uniform vec2 u_center;
           uniform float u_radius;
+          uniform vec2 u_sunPos;
           uniform float u_rot;
+          uniform float u_time;
           uniform float u_ready;
           uniform sampler2D u_texDay;
           uniform sampler2D u_texNight;
@@ -1067,7 +1070,7 @@
 
           const float PI = 3.14159265359;
 
-          // 4K 纹理自适应微锐化采样（去除插值肉感，保留街道级城市灯光与海岸线锐度）
+          // 4K 纹理 5 点 Unsharp Mask 锐化采样（保留街道级城市灯光锐度与大陆海岸线细节）
           vec3 sampleSharp(sampler2D tex, vec2 uv) {
             vec2 stepPx = vec2(1.0 / 4096.0, 1.0 / 2048.0);
             vec3 c = texture2D(tex, uv).rgb;
@@ -1076,58 +1079,123 @@
             vec3 n3 = texture2D(tex, uv + vec2(0.0, stepPx.y)).rgb;
             vec3 n4 = texture2D(tex, uv - vec2(0.0, stepPx.y)).rgb;
             vec3 blur = (n1 + n2 + n3 + n4) * 0.25;
-            return max(vec3(0.0), c + (c - blur) * 0.65);
+            return max(vec3(0.0), c + (c - blur) * 0.78);
+          }
+
+          // 极微弱的镜头柔和衍射微芒（仅作轻微光学点缀，不形成明显星角）
+          float softLensStreak(vec2 v, float angle, float lenScale, float widthPx) {
+            vec2 dir = vec2(cos(angle), sin(angle));
+            float along = abs(dot(v, dir));
+            float perp = abs(v.x * (-dir.y) + v.y * dir.x);
+            float w = widthPx + along * 0.08;
+            float crossProfile = exp(-(perp * perp) / (w * w));
+            float radialFade = exp(-along / lenScale);
+            return crossProfile * radialFade;
+          }
+
+          // 右上角写实 NASA 圆形恒星太阳耀斑（饱满圆形炽核 + 宽幅丝滑圆形大羽化 + 极微弱柔和光丝）
+          vec4 renderSunFlare(vec2 fragPx) {
+            vec2 v = (fragPx - u_sunPos) / 1.20;
+            float r = length(v);
+            float pulse = 0.975 + 0.025 * sin(u_time * 1.1);
+
+            // 1. 饱满炽白圆形恒星核
+            float core = 1.65 / pow(1.0 + (r / 9.0) * (r / 9.0), 2.1) * pulse;
+            // 2. 柔润圆形内日冕（光晕半径再次缩小 20%）
+            float innerGlow = 0.90 / pow(1.0 + (r / 19.2) * (r / 19.2), 1.48) * pulse;
+            // 3. 圆形羽化外晕（再次缩小 20%，丝滑消融进纯黑深空）
+            float outerBloom = 0.34 / pow(1.0 + (r / 55.0) * (r / 55.0), 1.25) * exp(-r * 0.0038);
+
+            // 4. 极克制的微弱柔和光丝（同步再次收缩 20%）
+            float subtleRays = (
+              softLensStreak(v, 0.14, 17.9, 3.0) * 0.11 +
+              softLensStreak(v, 1.71, 16.6, 3.0) * 0.10 +
+              softLensStreak(v, 0.92, 12.8, 2.7) * 0.05 +
+              softLensStreak(v, 2.49, 12.8, 2.7) * 0.05
+            ) * pulse;
+
+            // 胶片级柔和色调映射，呈现自然饱满的圆形高光过渡
+            float rawLight = core + innerGlow + outerBloom + subtleRays;
+            float alpha = 1.0 - exp(-rawLight * 1.20);
+
+            // 色彩层次：纯白炽核 -> 温润淡香槟圆形内晕 -> 极淡冷银圆形外羽化
+            vec3 colOuter = vec3(0.88, 0.91, 0.97);
+            vec3 colInner = vec3(1.0, 0.97, 0.92);
+            vec3 colCore  = vec3(1.0, 1.0, 1.0);
+            vec3 col = mix(colOuter, colInner, clamp(innerGlow * 1.15, 0.0, 1.0));
+            col = mix(col, colCore, clamp(core * 0.85, 0.0, 1.0));
+
+            return vec4(col, clamp(alpha, 0.0, 1.0));
           }
 
           void main() {
+            vec2 fragPx = vec2(v_uv.x * u_res.x, (1.0 - v_uv.y) * u_res.y);
+            vec4 sunFlare = renderSunFlare(fragPx);
+
             if (u_ready < 0.5) {
-              gl_FragColor = vec4(0.0);
+              gl_FragColor = sunFlare;
               return;
             }
 
-            vec2 fragPx = vec2(v_uv.x * u_res.x, (1.0 - v_uv.y) * u_res.y);
             vec2 p = (fragPx - u_center) / u_radius;
             float dist = length(p);
 
-            vec3 sunDir = normalize(vec3(-0.76, 0.46, -0.44));
-            // 右下角约 30% 区域深空球面阴影遮罩
-            float seDiag = dot(p, normalize(vec2(0.75, 0.66)));
-            float seShadow = 1.0 - smoothstep(0.16, 0.46, seDiag);
+            // 以右上角恒星耀斑为真实光源方向（右上方），驱动地球弧形地平线大气层微光与球面受光
+            vec2 sun2D = normalize(u_sunPos - u_center);
+            vec3 sunDir3D = normalize(vec3(sun2D.x, -sun2D.y, -0.36));
+            vec2 dir2D = normalize(p);
+            float sunAlign = dot(dir2D, sun2D);
+            float rimSun = smoothstep(0.18, 0.96, sunAlign);
 
+            // 地球左下角背光侧深空渐隐遮罩（平滑融入纯黑宇宙背景）
+            float swDiag = dot(p, normalize(vec2(-0.78, 0.62)));
+            float swFade = 1.0 - smoothstep(-0.18, 0.42, swDiag);
+
+            // 地球外部：三层自然瑞利散射蓝色大气外柔层（平滑色调映射无截断，丝滑消融进纯黑深空）+ 右上角恒星耀斑
             if (dist > 1.0) {
-              float d = dist - 1.0;
-              if (d > 0.40) {
-                gl_FragColor = vec4(0.0);
-                return;
-              }
-              vec3 edgeN = normalize(vec3(p.x, -p.y, 0.05));
-              float sunRim = smoothstep(-0.45, 0.75, dot(edgeN, sunDir));
-              float glow = exp(-d * 10.5) * (0.08 + 0.58 * sunRim) * seShadow;
-              vec3 haloCol = mix(vec3(0.07, 0.18, 0.48), vec3(0.32, 0.70, 1.0), sunRim);
-              gl_FragColor = vec4(haloCol, clamp(glow, 0.0, 0.85));
+              float dPx = (dist - 1.0) * u_radius;
+              float sunMask = (0.04 + 0.96 * rimSun) * swFade;
+
+              float limbCore = exp(-dPx * 0.14) * 0.62;
+              float midAtmo = exp(-dPx * 0.048) * 0.28;
+              float farMist = (0.12 / pow(1.0 + dPx / 22.0, 2.3)) * exp(-dPx * 0.014);
+
+              float rawAtmo = (limbCore + midAtmo + farMist) * sunMask;
+              float atmoA = 1.0 - exp(-rawAtmo * 1.15);
+
+              // 按海拔高度自然渐变：极浅冰蓝 -> 纯净宝蓝 -> 深邃钴蓝融入黑空
+              vec3 cDeep = vec3(0.04, 0.15, 0.48);
+              vec3 cMid  = vec3(0.16, 0.48, 0.96);
+              vec3 cRim  = vec3(0.52, 0.82, 1.00);
+              vec3 haloCol = mix(cDeep, cMid, clamp((midAtmo + limbCore) * 1.85, 0.0, 1.0));
+              haloCol = mix(haloCol, cRim, clamp(limbCore * 1.35 * (0.4 + 0.6 * rimSun), 0.0, 1.0));
+
+              float flareA = sunFlare.a;
+              float outA = clamp(atmoA + flareA * (1.0 - atmoA * 0.5), 0.0, 1.0);
+              vec3 outRgb = (haloCol * atmoA + sunFlare.rgb * flareA) / max(outA, 0.0001);
+              gl_FragColor = vec4(outRgb, outA);
               return;
             }
 
+            // 地球球面：4K NASA Black Marble 超清夜晚大陆与金色城市灯火
             float z = sqrt(max(0.0, 1.0 - dist * dist));
             vec3 n = vec3(p.x, -p.y, z);
-            float edgeAA = smoothstep(1.0, 1.0 - (1.4 / u_radius), dist);
+            float edgeAA = smoothstep(1.0, 1.0 - (4.5 / u_radius), dist);
 
-            // 自转轴倾角（仅绕 Z 轴微倾，保证正面 z>=0 无 atan 跳变线）
-            float tilt = 0.34;
+            // 微倾自转轴，将城市灯火最璀璨的北半球大陆带自然呈现在俯瞰视野中
+            float tilt = -0.14;
             float ct = cos(tilt);
             float st = sin(tilt);
             vec3 q = vec3(n.x * ct - n.y * st, n.x * st + n.y * ct, n.z);
 
             float latV = acos(clamp(q.y, -1.0, 1.0)) / PI;
             float lon = atan(q.x, q.z);
+            vec2 uv = vec2(lon / (2.0 * PI) + 0.24 - u_rot, latV);
 
-            // 连续纹理坐标（配合 REPEAT + 16x 各向异性过滤，边缘无锯齿无接缝）
-            vec2 uv = vec2(lon / (2.0 * PI) + 0.82 - u_rot, latV);
-
-            vec3 dayCol = sampleSharp(u_texDay, uv);
             vec3 nightCol = sampleSharp(u_texNight, uv);
+            vec3 dayCol = sampleSharp(u_texDay, uv);
 
-            // 地形凹凸法线扰动（让山脉与海沟更具立体锐度）
+            // 地形凹凸法线扰动（由右上方恒星方向照亮，增强大陆山脉立体感）
             vec2 bStep = vec2(1.0 / 2048.0, 1.0 / 1024.0);
             float hL = texture2D(u_texBump, uv - vec2(bStep.x, 0.0)).r;
             float hR = texture2D(u_texBump, uv + vec2(bStep.x, 0.0)).r;
@@ -1135,35 +1203,40 @@
             float hU = texture2D(u_texBump, uv + vec2(0.0, bStep.y)).r;
             vec3 bumpN = normalize(n + vec3((hL - hR) * 0.45, (hD - hU) * 0.45, 0.0));
 
-            float ndl = dot(bumpN, sunDir);
-            float smoothNdl = dot(n, sunDir);
-            float dayFactor = smoothstep(-0.10, 0.46, smoothNdl);
-            float twilight = smoothstep(-0.24, 0.08, smoothNdl) * (1.0 - smoothstep(0.08, 0.40, smoothNdl));
+            float ndl = dot(bumpN, sunDir3D);
+            float smoothNdl = dot(n, sunDir3D);
+            float sunGraze = smoothstep(-0.18, 0.62, smoothNdl);
 
-            // 4K Black Marble 夜景增强：深邃海底轮廓 + 明亮锐利的琥珀金城市灯火网
+            // 压实暗部至深邃宇宙黑，突出璀璨锐利的金色/琥珀色城市夜景灯光
             float lum = dot(nightCol, vec3(0.299, 0.587, 0.114));
-            float lightMask = smoothstep(0.14, 0.65, lum);
-            vec3 deepNightTerrain = nightCol * vec3(0.82, 0.95, 1.22) * 1.12;
-            vec3 crispCityGlow = pow(nightCol, vec3(0.92)) * vec3(1.32, 1.08, 0.78) * 1.55;
-            vec3 finalNight = mix(deepNightTerrain, crispCityGlow, lightMask);
-            // 叠加微弱山体立体阴影
-            finalNight *= (0.92 + 0.18 * clamp((hL - hR) * 3.0 + 0.5, 0.0, 1.0));
+            float cityCore = smoothstep(0.11, 0.62, lum);
+            vec3 darkContinent = (nightCol * 0.34 + dayCol * (0.018 + 0.045 * sunGraze)) * vec3(0.70, 0.85, 1.18);
+            vec3 goldenLights = pow(max(nightCol, vec3(0.0)), vec3(0.86)) * vec3(1.52, 1.04, 0.56) * 1.78;
+            vec3 surface = mix(darkContinent, goldenLights, cityCore);
+            surface *= (0.90 + 0.22 * clamp(ndl * 0.5 + 0.5, 0.0, 1.0));
 
-            // 黎明新月白昼侧（包含地形漫反射明暗与晨昏霞光）
-            float topoShade = clamp(0.75 + 0.45 * ndl, 0.25, 1.25);
-            vec3 finalDay = pow(dayCol, vec3(0.92)) * 1.18 * topoShade
-                          + vec3(0.90, 0.45, 0.22) * twilight * 0.22;
+            // 球体边缘柔和暗角 + 左下角深空渐隐
+            float limbDarken = smoothstep(0.0, 0.36, z);
+            surface *= (0.14 + 0.86 * limbDarken) * (0.72 + 0.28 * sunGraze) * swFade;
 
-            vec3 surface = mix(finalNight, finalDay, dayFactor);
-            // 右下角渐隐入深空暗影
-            surface *= (0.008 + 0.992 * seShadow);
+            // 紧贴地平线内侧的柔和蓝色大气层散射（与外层大气丝滑衔接）
+            float fresnelTight = pow(1.0 - z, 7.2);
+            float fresnelSoft = pow(1.0 - z, 4.2);
+            vec3 innerRim = (vec3(0.36, 0.72, 1.0) * fresnelTight * (0.05 + 0.66 * rimSun)
+                           + vec3(0.08, 0.28, 0.74) * fresnelSoft * (0.02 + 0.22 * rimSun)) * swFade;
+            surface += innerRim;
 
-            float fresnel = pow(1.0 - z, 3.8);
-            float rimSun = smoothstep(-0.45, 0.65, smoothNdl);
-            vec3 rimCol = mix(vec3(0.10, 0.26, 0.65), vec3(0.35, 0.75, 1.0), rimSun);
-            surface += rimCol * fresnel * (0.24 + 0.78 * rimSun) * seShadow;
+            // 叠加右上角耀斑柔和的羽化余辉
+            surface += sunFlare.rgb * sunFlare.a * 0.38;
 
-            gl_FragColor = vec4(surface, edgeAA);
+            // 在 dist = 1.0 边界处与外侧三层瑞利大气层保持完全连续融合（内侧保持不变）
+            float edgeRawAtmo = (0.62 + 0.28 + 0.12) * (0.04 + 0.96 * rimSun) * swFade;
+            float edgeAtmoA = 1.0 - exp(-edgeRawAtmo * 1.15);
+            vec3 edgeAtmoCol = mix(vec3(0.16, 0.48, 0.96), vec3(0.52, 0.82, 1.00), clamp(0.62 * 1.35 * (0.4 + 0.6 * rimSun), 0.0, 1.0));
+            vec3 finalRgb = mix(edgeAtmoCol, surface, edgeAA);
+            float finalA = mix(edgeAtmoA, 0.02 + 0.98 * swFade, edgeAA);
+
+            gl_FragColor = vec4(finalRgb, finalA);
           }
         `;
 
@@ -1193,7 +1266,9 @@
           const uRes = gl.getUniformLocation(prog, "u_res");
           const uCenter = gl.getUniformLocation(prog, "u_center");
           const uRadius = gl.getUniformLocation(prog, "u_radius");
+          const uSunPos = gl.getUniformLocation(prog, "u_sunPos");
           const uRot = gl.getUniformLocation(prog, "u_rot");
+          const uTime = gl.getUniformLocation(prog, "u_time");
           const uReady = gl.getUniformLocation(prog, "u_ready");
 
           let loadedCount = 0;
@@ -1267,23 +1342,32 @@
           gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
           let rot = 0;
+          const startTs = performance.now();
 
-          (function renderEarth() {
-            rot = (rot + 0.00005) % 1.0;
+          (function renderEarth(now) {
+            if (!reduceMotion) rot = (rot + 0.00005) % 1.0;
 
             gl.clearColor(0, 0, 0, 0);
             gl.clear(gl.COLOR_BUFFER_BIT);
 
-            const radius = Math.max(240, Math.min(540, Math.min(ew, eh) * 0.56));
+            // 地球半径缩小 20%，弧形地平线顶部位于视口约 23% 处，耀斑位于右上角
+            const radius = Math.max(ew * 0.56, eh * 0.88) * 0.80;
+            const centerX = ew * 0.49;
+            const centerY = eh * 0.23 + radius;
+            const sunX = ew * 0.84;
+            const sunY = eh * 0.10;
+
             gl.uniform2f(uRes, ew, eh);
-            gl.uniform2f(uCenter, ew * 0.78, eh * 0.55);
+            gl.uniform2f(uCenter, centerX, centerY);
             gl.uniform1f(uRadius, radius);
+            gl.uniform2f(uSunPos, sunX, sunY);
             gl.uniform1f(uRot, rot);
+            gl.uniform1f(uTime, (now - startTs) * 0.001);
             gl.uniform1f(uReady, loadedCount >= 3 ? 1.0 : 0.0);
 
             gl.drawArrays(gl.TRIANGLES, 0, 6);
             requestAnimationFrame(renderEarth);
-          })();
+          })(startTs);
         }
       }
 
@@ -1315,9 +1399,9 @@
           vx: (Math.random() - 0.5) * 0.3,
           vy: (Math.random() - 0.5) * 0.3,
           r: Math.random() * 0.8 + 0.5,
-          alpha: Math.random() * 0.35 + 0.28,
+          alpha: Math.random() * 0.35 + 0.25,
           phase: Math.random() * Math.PI * 2,
-          tint: Math.random() > 0.35 ? "165, 180, 252" : "192, 132, 252"
+          tint: Math.random() > 0.35 ? "191, 219, 254" : "226, 232, 240"
         };
       }
 
@@ -1335,7 +1419,7 @@
           len: 150 + Math.random() * 130,
           life: 0,
           maxLife: 130 + Math.random() * 80,
-          tint: Math.random() > 0.45 ? "165, 180, 252" : "192, 132, 252"
+          tint: Math.random() > 0.45 ? "147, 197, 253" : "226, 232, 240"
         });
       }
 
@@ -1353,6 +1437,8 @@
         mouse.x = -9999;
         mouse.y = -9999;
       });
+
+      if (reduceMotion) return;
 
       let frame = 0;
       let nextRayFrame = 45;
@@ -1386,7 +1472,7 @@
               ctx.beginPath();
               ctx.moveTo(p.x, p.y);
               ctx.lineTo(q.x, q.y);
-              ctx.strokeStyle = `rgba(165, 180, 252, ${lineAlpha.toFixed(3)})`;
+              ctx.strokeStyle = `rgba(191, 219, 254, ${lineAlpha.toFixed(3)})`;
               ctx.lineWidth = 0.6;
               ctx.stroke();
             }
@@ -1398,7 +1484,7 @@
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(mouse.x, mouse.y);
-            ctx.strokeStyle = `rgba(199, 210, 254, ${mAlpha.toFixed(3)})`;
+            ctx.strokeStyle = `rgba(219, 234, 254, ${mAlpha.toFixed(3)})`;
             ctx.lineWidth = 0.75;
             ctx.stroke();
           }
