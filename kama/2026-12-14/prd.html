@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Kama · 现金超级送：原生安卓好友端 &amp; 助力任务融合累计阶段 · 需求文档（PRD）</title>
+  <script src="rules.js"></script>
+  <style>
+    :root {
+      --bg: #F5F5F7;
+      --surface: #FFFFFF;
+      --subtle: #F7F7F9;
+      --border: #E5E5EA;
+      --text: #1D1D1F;
+      --text-sec: #515154;
+      --text-muted: #6E6E73;
+      --blue: #007AFF;
+      --blue-soft: #EBF4FF;
+      --red: #FF3B30;
+      --red-dark: #D70015;
+      --red-soft: #FFF5F5;
+      --green-soft: #EEFBF1;
+      --green-dark: #1E7E34;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--text);
+      background: var(--bg);
+    }
+    .prd-topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .prd-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .prd-brand-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: var(--blue);
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 14px;
+    }
+    .prd-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btn-link {
+      text-decoration: none;
+      background: var(--blue-soft);
+      color: var(--blue);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .btn-print {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .prd-layout {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 20px 60px;
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+    .prd-toc {
+      position: sticky;
+      top: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .prd-toc h3 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .prd-toc a {
+      display: block;
+      padding: 6px 8px;
+      border-radius: 6px;
+      color: var(--text-sec);
+      text-decoration: none;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .prd-toc a:hover {
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+    .prd-content {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+    .prd-hero,
+    .prd-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px 28px;
+    }
+    .prd-hero h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+    }
+    .prd-meta {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--subtle);
+      color: var(--text-sec);
+    }
+    .pill-blue { background: var(--blue-soft); color: var(--blue); }
+    .pill-green { background: var(--green-soft); color: var(--green-dark); }
+    h2 {
+      margin: 0 0 14px;
+      font-size: 18px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    h3 {
+      margin: 16px 0 8px;
+      font-size: 15px;
+    }
+    p { margin: 8px 0; color: var(--text-sec); }
+    ul, ol { margin: 8px 0; padding-left: 20px; color: var(--text-sec); }
+    li { margin-bottom: 5px; }
+    .table-scroll { width: 100%; overflow-x: auto; margin: 12px 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--subtle);
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .callout {
+      padding: 12px 14px;
+      border-radius: 8px;
+      margin: 12px 0;
+      font-size: 13px;
+    }
+    .callout-blue {
+      background: var(--blue-soft);
+      border-left: 3px solid var(--blue);
+    }
+    .callout-red {
+      background: var(--red-soft);
+      border-left: 3px solid var(--red);
+      color: var(--red-dark);
+    }
+    .case-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      margin: 12px 0;
+      background: var(--subtle);
+    }
+    .case-card h3 {
+      margin-top: 0;
+      color: var(--text);
+    }
+    .rule-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+    }
+    .rule-item-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .rule-id-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--blue);
+      background: var(--blue-soft);
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+    .rule-exc {
+      margin-top: 8px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: var(--red-soft);
+      border-left: 3px solid var(--red);
+      font-size: 13px;
+    }
+    .rule-exc strong { color: var(--red-dark); }
+    .rule-gwt {
+      margin-top: 8px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: var(--subtle);
+      font-size: 13px;
+    }
+    @media (max-width: 960px) {
+      .prd-layout { grid-template-columns: 1fr; padding: 14px 12px 40px; }
+      .prd-toc { position: static; display: flex; gap: 8px; overflow-x: auto; padding: 10px; }
+      .prd-toc h3 { display: none; }
+      .prd-hero, .prd-section { padding: 18px 16px; }
+    }
+    @media print {
+      .prd-topbar, .prd-toc { display: none; }
+      .prd-layout { grid-template-columns: 1fr; padding: 0; }
+      body { background: #FFFFFF; }
+    }
+  </style>
+</head>
+<body>
+  <header class="prd-topbar">
+    <a class="prd-brand" href="index.html">
+      <span class="prd-brand-icon">K</span>
+      <span>现金超级送 · 原生安卓好友端 &amp; 累计阶段需求文档</span>
+    </a>
+    <div class="prd-actions">
+      <a class="btn-link" href="index.html">打开交互原型 ↗</a>
+      <button type="button" class="btn-print" onclick="window.print()">打印 / 保存 PDF</button>
+    </div>
+  </header>
+
+  <div class="prd-layout">
+    <nav class="prd-toc" aria-label="需求文档目录">
+      <h3>文档目录</h3>
+      <a href="#sec-overview">01 本次改造背景与范围</a>
+      <a href="#sec-android-flow">02 H5 改原生安卓端业务流程</a>
+      <a href="#sec-stage-merge">03 后台助力任务融合累计阶段</a>
+      <a href="#sec-stage-cases">04 累计阶段 4 类数值场景举例</a>
+      <a href="#sec-rules">05 结构化业务规则（同源）</a>
+      <a href="#sec-acceptance">06 验收标准</a>
+    </nav>
+
+    <main class="prd-content">
+      <section class="prd-hero">
+        <h1>Kama · 现金超级送：H5 改原生安卓端 &amp; 助力任务融合累计阶段</h1>
+        <p>本文档为增量合并需求文档，覆盖好友端由 H5 迁入原生安卓端的完整链路，以及运营后台现金超级送助力任务融合推广产品「累计阶段奖励」的配置、结算与防呆口径。</p>
+        <div class="prd-meta">
+          <span class="pill pill-green">已批准 · v1.7</span>
+          <span class="pill pill-blue">日期：2026-12-14</span>
+          <span class="pill">目标市场：印度（C 端地道印度英文 / ₹ / IST）</span>
+          <span class="pill">演示数据声明：原型所有金额、下载与回传均为离线模拟</span>
+        </div>
+      </section>
+
+      <section class="prd-section" id="sec-overview">
+        <h2>01 / 本次改造背景与范围</h2>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr><th>模块</th><th>当前现状</th><th>本次改造目标</th><th>不变范围</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>好友端（C 端）</strong></td>
+                <td>邀请落地、手机号注册、TG/推广任务与本人红包引导全部在外部移动 H5 内完成，站内任务需再跳 App，留存与转化链路较长。</td>
+                <td>仅保留<strong>Web 下载页</strong>（以「₹120 现金奖励已准备好」为主视觉、单一主按钮），通过已开发好的<strong>动态打包安卓安装包</strong>自动注入邀请归因凭证；<strong>注册、助力 A、任务完成与开启本人红包</strong>全部迁入原生安卓 App。</td>
+                <td>发起人端首页 80px 横幅、弹窗频控、钱包到账与提现规则、注册助力阶梯递减配置保持不变。</td>
+              </tr>
+              <tr>
+                <td><strong>运营后台（助力任务）</strong></td>
+                <td>现金超级送配置推广任务时，事件下拉仅列出普通事件，无法选用推广产品中已配置的累计阶段奖励。</td>
+                <td>保留原有两框联动，产品事件下拉合并展示「普通事件奖励」与「累计阶段奖励（自动派生）」，明确全新累计、每好友限 1 次助力与产品侧引用强拦截。</td>
+                <td>推广产品原有向推广员发放返佣的累计账本保持独立不变，不与活动助力账本互相污染。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="prd-section" id="sec-android-flow">
+        <h2>02 / H5 改原生安卓端业务流程与衔接口径</h2>
+        <ol>
+          <li><strong>Web 下载页</strong>：好友 B 在手机浏览器打开 A 分享的邀请链接，首屏以<strong>「₹120 Cash Reward Ready to Claim!」</strong>为核心利益点吸引新用户转化（顺带说明注册同时为好友助力），紫色主卡底部提供单一主按钮触发<strong>动态打包安卓安装包下载</strong>（自动注入邀请归因凭证，绑定发起人 A、当前活动期次与运营商归属）；已安装设备直接唤起 App（无多余次要下载按钮）。</li>
+          <li><strong>原生安卓端自动归因注册</strong>：B 安装并首次启动原生安卓 App 后，客户端自动识别安装包注入的邀请归因凭证并在原生注册页展示来自好友 A 的邀请横幅，<strong>无需用户手动填写邀请码</strong>。B 复用现有手机号验证码注册流程，成功后服务端锁定上级为 A，立即且仅一次为 A 计入注册助力（受剩余差额封顶）。</li>
+          <li><strong>App 首页入口与活动弹窗</strong>：原生安卓 App 首页保留 80px 活动横幅（关闭且无存量未终态红包时自动隐藏，有未终态旧红包时保留继续入口）及三态居中活动弹窗（首次未开包不计时 / 助力中间隔提醒 / 达标每 24 小时强提醒）；从首页横幅或弹窗进入活动页均默认落入左侧 <strong>My Reward</strong> Tab。</li>
+          <li><strong>统一活动页顶部双 Tab（My Reward 在前，Help Friend 在后）</strong>：App 内活动页顶部采用分段双 Tab 结构，左侧为 <strong>My Reward</strong>、右侧为 <strong>Help Friend（带剩余次数角标）</strong>。仅 B 在 App 注册成功的当次默认落入 <strong>Help Friend</strong> Tab（展示已为 A 助力结果与待做任务，站内新手任务原生直达完成）；此后所有再次进入活动页均默认落入 <strong>My Reward</strong> Tab。当帮好友任务上限已满或好友红包已结束时，自动隐藏双 Tab 仅展示纯净的 My Reward。</li>
+          <li><strong>My Reward 待开启态与主动开启红包</strong>：B 注册后已获得 ₹120 红包资格，但尚未开启红包。切换到 <strong>My Reward</strong> Tab 时若未开启，展示「待开启红包」页（仅显示 ₹120 目标与 Open Cash Reward 按钮，不提前展示初始进度、不启动 24 小时倒计时）；必须由 B 主动点击开启按钮后，才正式建包、计入初始进度并启动 24 小时倒计时。开启后仍可随时切换至 Help Friend 继续帮 A 完成剩余任务；B 邀请新好友 C 后，C 的助力仅计入 B 的红包，不改写 A → B 既有上级关系。</li>
+        </ol>
+        <div class="callout callout-red">
+          <strong>关键异常边界：</strong>老用户手机号登录不计入新好友注册助力；A 的红包已结束或链接参数异常时，外部下载页须明确提示但保留下载安卓 App 入口，不阻断拉新且绝不向原红包补记助力；C 端全部界面保持自然印度英文与 ₹ 卢比，严禁残留中文或内部技术术语。
+        </div>
+      </section>
+
+      <section class="prd-section" id="sec-stage-merge">
+        <h2>03 / 管理后台助力任务融合累计阶段奖励</h2>
+        <ul>
+          <li><strong>两框联动分组展示</strong>：选择「推广任务 → 推广产品」后，产品事件下拉分为「普通事件奖励」与「累计阶段奖励（自动派生）」两组，阶段选项清晰标出阶段序号、阶段名称与累计口径（按推广员累计 / 按被推广用户累计）。</li>
+          <li><strong>开启即自动可选 &amp; 关闭态回显兜底</strong>：推广产品侧状态为「开启」的累计阶段自动出现在下拉选项中，无需在产品侧新增同步开关；关闭的阶段不出现在新配置中。历史活动若引用了后续被关闭的阶段，查看回显时以「已关闭/已停用」标签兜底展示（避免空白或裸编码），重新编辑保存时仍阻断提交并提示更换。</li>
+          <li><strong>防重与跳选高阶提示</strong>：同一活动内禁止重复添加相同事件或累计阶段；允许跳过前置阶段仅选阶段 2/3，并在行内提示顺序接力累计规则。</li>
+          <li><strong>助力期内全新累计 &amp; 双账本物理隔离</strong>：现金超级送独立建表统计助力进度，严禁复用或反向修改推广产品原有用户累计阶段表；仅统计受邀好友进入助力期后新产生的有效事件金额，不计入助力前历史累计金额，也不补算历史已达标阶段。发生退款或风控撤单时，两套账本各自独立处理、互不阻塞。</li>
+          <li><strong>每好友同任务限 1 次助力</strong>：无论推广产品按推广员累计还是按被推广用户累计，同一受邀好友针对同一条阶段助力任务最多触发 1 次助力，同时受活动「每好友任务助力上限」封顶。</li>
+          <li><strong>编辑走快照保护 &amp; 产品侧关闭/删除强拦截</strong>：允许运营直接编辑已有阶段（同一 ruleId）的门槛金额、累计口径或关联事件，无需采用“新增规则 + 软停旧规则”方式；现金超级送已开红包按开包快照继续结算、新开红包生效最新配置，推广产品原有已达标记录及正在累计中的用户阶段同样按快照保护。产品侧仅对被「开启中」活动引用的阶段强拦截关闭与删除，须先在活动中移除引用后再操作。</li>
+        </ul>
+      </section>
+
+      <section class="prd-section" id="sec-stage-cases">
+        <h2>04 / 累计阶段 4 类数值场景举例</h2>
+        <div class="case-card">
+          <h3>场景 1：按推广员累计（如 BC567 阶段 1 门槛 ₹100）+ 历史金额不计入</h3>
+          <p>好友 B 在进入助力期前，名下玩家已在 BC567 累计充值 ₹80。进入 A 的红包助力期后，B 名下玩家新充值 ₹50。</p>
+          <p><strong>判定结果：</strong>产品侧返佣账本累计 ₹130（正常达标发放产品返佣）；现金超级送助力账本按全新累计仅记 <strong>₹50 / ₹100（未达标）</strong>，需在助力期内再新增 ₹50 才为 A 触发 1 次助力。</p>
+        </div>
+        <div class="case-card">
+          <h3>场景 2：按被推广用户累计（如 UMoney 阶段 1 门槛 ₹10,000）+ 多下级去重</h3>
+          <p>活动配置 UMoney 阶段 1，单次任务助力 ₹15。助力期内，好友 B 名下用户 X 代付满 ₹10,000，随后用户 Y 也代付满 ₹10,000。</p>
+          <p><strong>判定结果：</strong>用户 X 达标时为 A 发放 <strong>+₹15</strong> 助力；用户 Y 达标时产品自身返佣照常发放给 B，但现金超级送按「每好友同任务限 1 次」去重拦截，不再重复为 A 加助力。</p>
+        </div>
+        <div class="case-card">
+          <h3>场景 3：跳选高阶阶段（仅配置 BC567 阶段 2，未配阶段 1）</h3>
+          <p>运营在活动中仅勾选 BC567 阶段 2（门槛 ₹500），未勾选阶段 1（门槛 ₹100）。</p>
+          <p><strong>判定结果：</strong>允许保存并展示顺序接力提示。好友 B 进入助力期后，需先在助力期内全新累计满前置阶段 1（₹100），之后的新增有效金额才开始计入阶段 2（累计满 ₹500 触发助力）。</p>
+        </div>
+        <div class="case-card">
+          <h3>场景 4：产品侧关闭/删除被开启中活动引用的阶段</h3>
+          <p>开启中的「Cash Super Rewards」正引用 BC567 阶段 1，运营前往推广产品页点击关闭或删除该阶段。</p>
+          <p><strong>判定结果：</strong>系统强拦截并弹出关联活动列表，要求先从「Cash Super Rewards」助力任务中移除该阶段后再执行关闭或删除；已被关闭的历史活动不阻断产品侧编辑。</p>
+        </div>
+      </section>
+
+      <section class="prd-section" id="sec-rules">
+        <h2>05 / 结构化业务规则（与交互原型 100% 同源）</h2>
+        <p>以下 16 条规则直接由 <code>rules.js</code> 渲染，与交互原型右侧标注栏实时同源。</p>
+        <div id="prd-rules-mount"></div>
+      </section>
+
+      <section class="prd-section" id="sec-acceptance">
+        <h2>06 / 验收标准</h2>
+        <ol>
+          <li>Web 下载页以「₹120 现金奖励已准备好」为主视觉，仅保留单一主按钮触发动态打包安卓安装包下载/唤端，已结束与异常链接不阻断下载且不错误归因。</li>
+          <li>安装动态打包 APK 后 App 端自动识别邀请归因，免填邀请码即可通过手机号 OTP 注册并自动为 A 计入 1 次注册助力（老用户与重复提交严格防重）。</li>
+          <li>App 活动页顶部双 Tab 固定为左 <strong>My Reward</strong>、右 <strong>Help Friend</strong>；仅注册当次默认落入 Help Friend，后续重进默认落入 My Reward；My Reward 未开启前展示待激活态不启动倒计时，主动点击 Open Cash Reward 后建包并启动 24 小时倒计时；帮好友任务已满或好友红包结束时自动收起双 Tab，A→B→C 归属独立。</li>
+          <li>运营后台助力任务下拉分组展示普通事件与开启中的累计阶段，防重校验、跳选提示、开包快照、只读权限与产品侧引用强拦截全部生效。</li>
+        </ol>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var mount = document.getElementById('prd-rules-mount');
+      var rules = window.PROTOTYPE_RULES || [];
+      if (!mount) return;
+      mount.innerHTML = rules.map(function (r) {
+        var logicHtml = '<ul>' + r.logic.map(function (item) {
+          return '<li>' + item + '</li>';
+        }).join('') + '</ul>';
+        return '<article class="rule-item" id="' + r.id + '">' +
+          '<div class="rule-item-head">' +
+            '<span class="rule-id-tag">' + r.id + '</span>' +
+            '<strong>' + r.title + '</strong>' +
+            '<span class="pill">' + r.change + '</span>' +
+          '</div>' +
+          '<p>' + r.body + '</p>' +
+          '<p><strong>触发条件：</strong>' + r.trigger + '</p>' +
+          '<div><strong>核心逻辑：</strong>' + logicHtml + '</div>' +
+          '<div class="rule-exc"><strong>异常反馈：</strong>' + r.exception + '</div>' +
+          '<div class="rule-gwt">' +
+            '<div><strong>前提：</strong>' + r.gwt.given + '</div>' +
+            '<div><strong>操作：</strong>' + r.gwt.when + '</div>' +
+            '<div><strong>结果：</strong>' + r.gwt.then + '</div>' +
+          '</div>' +
+        '</article>';
+      }).join('');
+    })();
+  </script>
+</body>
+</html>

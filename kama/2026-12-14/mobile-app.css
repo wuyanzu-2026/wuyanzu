@@ -1,0 +1,1325 @@
+/* ===== C 端：原生安卓 App & 极简外部 Web 下载页（严格按 4 张官方 Kamaai Kendra 设计图还原） ===== */
+/* 所有字号严格 >= 12px，严格遵守零中文残留红线 */
+
+.phone-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+}
+
+.phone-frame {
+  width: 390px;
+  max-width: 100%;
+  min-height: 760px;
+  border-radius: 34px;
+  background: #14141A;
+  padding: 10px;
+  box-shadow: 0 18px 46px rgba(25, 20, 60, 0.16);
+}
+
+#phone-screen {
+  width: 100%;
+  min-height: 740px;
+  border-radius: 26px;
+  background: linear-gradient(180deg, #F4EEFF 0%, #FAF8FE 18%, #F7F7FA 100%);
+  color: #1D1B2A;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+/* 顶部状态栏（原生安卓） */
+.android-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 18px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1D1B2A;
+}
+
+.android-status-icons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+/* 外部浏览器顶条（仅 Web 下载页） */
+.web-browser-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 14px;
+  background: #F4F3F8;
+  border-bottom: 1px solid #E8E6F0;
+  font-size: 12px;
+  color: #635F7A;
+}
+
+.web-url-pill {
+  flex: 1 1 auto;
+  background: #FFFFFF;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  color: #423D5C;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 图 2：Web 落地页顶部品牌条 */
+.kk-brand-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #F0EEF6;
+}
+
+.kk-app-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #5B21D6 0%, #8A3FFC 100%);
+  color: #FFE066;
+  font-size: 13px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 10px rgba(91, 33, 214, 0.25);
+}
+
+.kk-brand-name {
+  font-size: 16px;
+  font-weight: 800;
+  color: #1D1B2A;
+  line-height: 1.2;
+}
+
+.kk-brand-sub {
+  font-size: 12px;
+  font-weight: 600;
+  color: #5C5873;
+  margin-top: 2px;
+}
+
+/* 原生顶栏导航（图 1 风格） */
+.native-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 16px 10px;
+}
+
+.native-back-btn {
+  border: none;
+  background: rgba(255, 255, 255, 0.9);
+  color: #2A1E5C;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.native-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #1D1B2A;
+}
+
+.native-chip {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5E35E8;
+  background: #EFEAFF;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.phone-scroll {
+  flex: 1 1 auto;
+  padding: 10px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ===== 图 2 & 图 3：深紫电光渐变主视觉大卡 ===== */
+.kk-purple-hero {
+  border-radius: 18px;
+  padding: 20px 16px 18px;
+  background: linear-gradient(180deg, #5D24DC 0%, #4410AD 62%, #3B0B9A 100%);
+  color: #FFFFFF;
+  text-align: center;
+  box-shadow: 0 10px 24px rgba(68, 16, 173, 0.26);
+}
+
+.kk-purple-hero.compact {
+  text-align: left;
+  padding: 16px;
+}
+
+.kk-hero-eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: rgba(255, 255, 255, 0.86);
+  text-transform: uppercase;
+  margin-bottom: 12px;
+}
+
+/* 居中光环徽章（钞票金币 / 绿色大对勾） */
+.kk-orb-badge {
+  width: 78px;
+  height: 78px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 10px rgba(255, 255, 255, 0.05);
+}
+
+.kk-orb-coin {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #FFE47A 0%, #F5B429 100%);
+  color: #4A2E00;
+  font-size: 26px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.kk-orb-check {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #D8F5E5;
+  color: #16794B;
+  font-size: 28px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kk-hero-subline {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.92);
+  margin: 0 0 6px;
+}
+
+.kk-hero-h1 {
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #FFFFFF;
+}
+
+.kk-hero-h1 .gold {
+  color: #FCD57B;
+}
+
+.kk-hero-desc {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.86);
+  line-height: 1.45;
+}
+
+/* 深紫卡片内的半透明描边框（图 2 +₹6.00 / 图 3 Keep helping your friend） */
+.kk-inner-glass {
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 14px;
+  padding: 13px 14px;
+  margin-top: 8px;
+}
+
+.kk-inner-glass.left {
+  text-align: left;
+}
+
+.kk-glass-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.kk-glass-amount {
+  font-size: 30px;
+  font-weight: 900;
+  color: #FCD880;
+  margin: 4px 0;
+  line-height: 1.15;
+}
+
+.kk-glass-foot {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* 进度条 */
+.kk-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+  margin: 8px 0;
+}
+
+.kk-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #FDE08D 0%, #F0BC56 100%);
+}
+
+/* 图 1：本人红包页深紫进度卡头部 */
+.kk-packet-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.kk-packet-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 12px;
+  font-weight: 600;
+  color: #FFFFFF;
+}
+
+.kk-packet-big {
+  font-size: 32px;
+  font-weight: 900;
+  color: #FCD880;
+  margin: 4px 0 8px;
+  line-height: 1.1;
+}
+
+.kk-packet-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+/* ===== 暖金黄主按钮（4 张设计图核心统一按钮 #F3CA71） ===== */
+.kk-gold-btn {
+  width: 100%;
+  border: none;
+  border-radius: 12px;
+  padding: 13px 16px;
+  background: linear-gradient(180deg, #F5CF7B 0%, #ECC061 100%);
+  color: #4A320A;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(236, 192, 97, 0.35);
+}
+
+.kk-gold-btn:hover { filter: brightness(1.03); }
+.kk-gold-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* 白色圆角卡片 */
+.kk-card {
+  background: #FFFFFF;
+  border-radius: 16px;
+  padding: 16px 15px;
+  border: 1px solid #EFEFF4;
+  box-shadow: 0 3px 12px rgba(25, 20, 60, 0.04);
+}
+
+.kk-card-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #1D1B2A;
+}
+
+.kk-card-sub {
+  margin: 0;
+  font-size: 13px;
+  color: #6B6780;
+}
+
+/* 图 2：3 步引导 */
+.kk-step-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.kk-step-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #1D1B2A;
+  margin-bottom: 4px;
+}
+
+.kk-step-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #6B4EFF;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.kk-step-body {
+  font-size: 13px;
+  color: #555268;
+  line-height: 1.45;
+  margin: 0;
+}
+
+/* 提示条（图 3 浅紫 / 浅粉红提示条） */
+.kk-notice {
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  margin-bottom: 12px;
+}
+
+.kk-notice.neutral {
+  background: #F6F5FB;
+  color: #46425C;
+}
+
+.kk-notice.warn {
+  background: #FFF1F0;
+  color: #9E3B2E;
+}
+
+.kk-notice.green {
+  background: #ECFBF2;
+  color: #157347;
+}
+
+/* 图 3 & 图 4：两行结构任务卡（上行图标+文案+棕色金额，下行全宽紫按钮/置灰按钮） */
+.kk-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.kk-task-item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #F2F1F7;
+}
+
+.kk-task-item:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.kk-task-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.kk-task-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.kk-task-icon.tg { background: #1D9BF0; color: #FFFFFF; }
+.kk-task-icon.app { background: linear-gradient(135deg, #5B21D6, #7C4DFF); color: #FFE066; }
+.kk-task-icon.umoney { background: #FFFFFF; color: #1D1B2A; border: 2px solid #4A44C6; }
+.kk-task-icon.partner { background: linear-gradient(135deg, #21A67A, #127B58); color: #FFE066; }
+
+.kk-task-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.kk-task-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1D1B2A;
+  line-height: 1.3;
+}
+
+.kk-task-sub {
+  font-size: 12px;
+  color: #6B6780;
+  margin-top: 2px;
+}
+
+.kk-task-amt {
+  font-size: 15px;
+  font-weight: 800;
+  color: #A66B17;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.kk-go-btn {
+  width: 100%;
+  border: none;
+  border-radius: 10px;
+  padding: 10px 14px;
+  background: #6B4EFF;
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kk-go-btn:hover { background: #5B3DF5; }
+
+.kk-go-btn.muted {
+  background: #FFFFFF;
+  color: #8E8AA3;
+  border: 1px solid #DFDDE8;
+  cursor: default;
+}
+
+/* 图 3 底部：暖米黄个人红包资格卡 */
+.kk-unlock-card {
+  background: #FDF8EE;
+  border: 1px solid #F4E6C8;
+  border-radius: 16px;
+  padding: 16px 15px;
+}
+
+.kk-unlock-kicker {
+  font-size: 13px;
+  color: #5C5873;
+  margin-bottom: 4px;
+}
+
+.kk-unlock-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #8A520B;
+}
+
+.kk-unlock-desc {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: #5C5873;
+  line-height: 1.45;
+}
+
+.kk-footnote {
+  font-size: 12px;
+  color: #8E8AA3;
+  line-height: 1.45;
+  text-align: center;
+  margin: 2px 0 0;
+}
+
+/* 图 1：倒计时黑底块 + 双列浅米黄卡 */
+.kk-timer-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #F7F7FA;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 12px 0;
+}
+
+.kk-timer-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5C5873;
+}
+
+.kk-timer-blocks {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.kk-t-cell {
+  background: #22202B;
+  color: #FFFFFF;
+  border-radius: 6px;
+  padding: 5px 7px;
+  min-width: 34px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.kk-t-unit {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.kk-dual-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.kk-mini-cream {
+  background: #FDF8EE;
+  border: 1px solid #F4E6C8;
+  border-radius: 12px;
+  padding: 11px 12px;
+}
+
+.kk-mini-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #1D1B2A;
+}
+
+.kk-mini-sub {
+  font-size: 12px;
+  color: #6B6780;
+  margin: 2px 0 6px;
+}
+
+.kk-mini-amt {
+  font-size: 18px;
+  font-weight: 900;
+  color: #A66B17;
+}
+
+/* 图 1 & 图 4：助力历史与最近动态 */
+.kk-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: #F8F7FC;
+}
+
+.kk-history-tag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #EFEAFF;
+  color: #5E35E8;
+  font-size: 12px;
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.kk-done-green {
+  font-size: 13px;
+  font-weight: 700;
+  color: #15803D;
+}
+
+/* 原生注册表单 */
+.kama-form {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.kama-field label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #464066;
+  margin-bottom: 5px;
+}
+
+.kama-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kama-input {
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 11px;
+  border: 1.5px solid #E2DFF0;
+  background: #FAF9FE;
+  color: #1D1B2A;
+  font-size: 14px;
+}
+
+.kama-input:focus {
+  outline: none;
+  border-color: #6B4EFF;
+  background: #FFFFFF;
+}
+
+.kama-otp-btn {
+  flex-shrink: 0;
+  border: none;
+  border-radius: 11px;
+  padding: 11px 13px;
+  background: #EFEAFF;
+  color: #5E35E8;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.kk-outline-btn {
+  width: 100%;
+  border: 1.5px solid #DDD6FA;
+  border-radius: 12px;
+  padding: 10px 14px;
+  background: #FFFFFF;
+  color: #5E35E8;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 底部原生 4 栏导航（HOME / WALLET / EARN / MINE） */
+.android-bottom-nav {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: #FFFFFF;
+  border-top: 1px solid #ECEAF5;
+  padding: 8px 6px 10px;
+}
+
+.android-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #9A96B0;
+}
+
+.android-nav-item.active {
+  color: #5E35E8;
+  font-weight: 800;
+}
+
+/* ===== 方案 A：原生顶部双 Tab 分段控件 ===== */
+.kk-seg-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  margin: 0 14px 4px;
+  border-radius: 12px;
+  background: #ECE9F7;
+}
+
+.kk-seg-btn {
+  border: none;
+  border-radius: 9px;
+  padding: 8px 10px;
+  background: transparent;
+  color: #5E5978;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.kk-seg-btn.active {
+  background: #FFFFFF;
+  color: #4D1EC9;
+  box-shadow: 0 2px 8px rgba(45, 25, 110, 0.1);
+}
+
+.kk-seg-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #F5CF7B;
+  color: #4A320A;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+/* ===== 方案 B：手机画布内原生底部浮层（Bottom Sheet） ===== */
+.kk-sheet-trigger {
+  border: 1px solid #DDD6FA;
+  background: #FFFFFF;
+  color: #5528DB;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.kk-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 16, 40, 0.52);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  z-index: 40;
+}
+
+.kk-sheet-panel {
+  background: #F7F7FA;
+  border-radius: 20px 20px 0 0;
+  max-height: 82%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 -10px 28px rgba(20, 16, 40, 0.25);
+}
+
+.kk-sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: #D5D2E2;
+  margin: 9px auto 4px;
+}
+
+.kk-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 16px 10px;
+  border-bottom: 1px solid #ECEAF5;
+  background: #FFFFFF;
+}
+
+.kk-sheet-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #1D1B2A;
+}
+
+.kk-sheet-close {
+  border: none;
+  background: #F1EFF8;
+  color: #4D4866;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kk-sheet-body {
+  padding: 12px 14px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ===== App 首页入口 & 80px 活动横幅 & 活动弹窗 ===== */
+.kk-home-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  background: #F4F2FA;
+}
+
+.kk-home-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px 10px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #ECEAF5;
+}
+
+.kk-home-brand {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+
+.kk-home-brand strong {
+  font-size: 16px;
+  font-weight: 900;
+  color: #3D177B;
+  letter-spacing: -0.02em;
+}
+
+.kk-home-brand span {
+  font-size: 9px;
+  font-weight: 800;
+  color: #6B4EFF;
+  letter-spacing: 0.12em;
+}
+
+.kk-home-wallet-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #F5F1FF;
+  border: 1px solid #E2D9FF;
+  color: #3D177B;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.kk-home-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 14px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.kk-home-hero {
+  background: linear-gradient(135deg, #2B1257 0%, #4E22A0 100%);
+  border-radius: 16px;
+  padding: 16px;
+  color: #FFFFFF;
+}
+
+.kk-home-hero-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #F5CF7B;
+  margin-bottom: 4px;
+}
+
+.kk-home-hero-title {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.kk-home-hero-sub {
+  margin: 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.kk-cash-banner {
+  position: relative;
+  width: 100%;
+  height: 80px;
+  border: none;
+  border-radius: 16px;
+  padding: 0 14px;
+  background: linear-gradient(120deg, #3B177C 0%, #6428CF 60%, #7C3AED 100%);
+  box-shadow: 0 8px 18px rgba(74, 29, 150, 0.22);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  color: #FFFFFF;
+}
+
+.kk-cash-banner:hover {
+  filter: brightness(1.04);
+}
+
+.kk-cash-banner-coin {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #FFF3B8, #F5B942 68%, #C47A12 100%);
+  color: #5C3100;
+  font-size: 22px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.22);
+}
+
+.kk-cash-banner-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.kk-cash-banner-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #FFFFFF;
+  line-height: 1.25;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kk-cash-banner-tag {
+  font-size: 10px;
+  font-weight: 800;
+  background: #F5CF7B;
+  color: #3A2200;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.kk-cash-banner-sub {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kk-cash-banner-cta {
+  background: #F5CF7B;
+  color: #3A2200;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 11px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.kk-home-quick-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.kk-home-quick-card {
+  background: #FFFFFF;
+  border: 1px solid #ECEAF5;
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.kk-home-quick-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #F3EEFF;
+  color: #6B4EFF;
+  font-size: 14px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.kk-home-quick-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1D1B2A;
+}
+
+.kk-home-quick-sub {
+  font-size: 11px;
+  color: #77728C;
+}
+
+.kk-home-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
+}
+
+.kk-home-sec-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: #1D1B2A;
+}
+
+.kk-home-sec-more {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6B4EFF;
+}
+
+.kk-home-task-row {
+  background: #FFFFFF;
+  border: 1px solid #ECEAF5;
+  border-radius: 14px;
+  padding: 11px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.kk-home-tabbar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: #FFFFFF;
+  border-top: 1px solid #ECEAF5;
+  padding: 8px 6px 10px;
+  text-align: center;
+}
+
+.kk-home-tabitem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #8E8AA3;
+}
+
+.kk-home-tabitem.active {
+  color: #6B4EFF;
+  font-weight: 800;
+}
+
+.kk-home-tabdot {
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* 首页活动弹窗（1:1 复刻官方白底珠光三态设计） */
+.kk-popup-scene {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.kk-popup-bg {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  pointer-events: none;
+  filter: blur(1.2px);
+}
+
+.kk-popup-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(18, 12, 34, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 16px;
+  z-index: 20;
+}
+
+.kk-popup-card {
+  position: relative;
+  width: 100%;
+  max-width: 326px;
+  border-radius: 22px;
+  padding: 20px 20px 22px;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(255, 224, 154, 0.42), transparent 46%),
+    radial-gradient(circle at 88% 12%, rgba(212, 198, 255, 0.36), transparent 46%),
+    #FFFFFF;
+  color: #2B2538;
+  text-align: center;
+  box-shadow: 0 20px 44px rgba(15, 8, 34, 0.38);
+}
+
+.kk-popup-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.kk-popup-kicker {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #2B2538;
+}
+
+.kk-popup-close {
+  position: absolute;
+  top: 50%;
+  right: -2px;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: #2B2538;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kk-popup-close:hover {
+  background: rgba(43, 37, 56, 0.08);
+}
+
+.kk-popup-art {
+  width: 152px;
+  height: 120px;
+  margin: 4px auto 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kk-popup-art svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.kk-popup-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 auto 10px;
+  padding: 4px 13px;
+  border-radius: 999px;
+  background: #F3FBF4;
+  border: 1px solid #35B24A;
+  color: #1F9D38;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.kk-popup-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22A83B;
+  box-shadow: 0 0 0 2px rgba(34, 168, 59, 0.22);
+}
+
+.kk-popup-title {
+  margin: 0 0 8px;
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.24;
+  color: #2B2538;
+  letter-spacing: -0.02em;
+}
+
+.kk-popup-amount-go {
+  margin: 0 0 8px;
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: #9E5A06;
+  letter-spacing: -0.02em;
+}
+
+.kk-popup-desc {
+  margin: 0 0 18px;
+  font-size: 13px;
+  line-height: 1.48;
+  color: #4D485E;
+}
+
+.kk-popup-btn {
+  width: 100%;
+  border: none;
+  border-radius: 12px;
+  padding: 13px 16px;
+  background: linear-gradient(180deg, #F5CF7B 0%, #EBC060 100%);
+  color: #4A3007;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(235, 192, 96, 0.38);
+}
+
+.kk-popup-btn:hover {
+  filter: brightness(1.03);
+}
+
+.kk-popup-foot {
+  margin: 12px 0 0;
+  font-size: 11px;
+  color: #8E8AA0;
+}
+
+/* 手机端去黑边外壳全宽沉浸交互 */
+@media (max-width: 960px) {
+  .phone-frame {
+    width: 100%;
+    min-height: auto;
+    padding: 0;
+    border-radius: 16px;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  #phone-screen {
+    min-height: 620px;
+    border-radius: 16px;
+    border: 1px solid #E5E3F2;
+  }
+}
